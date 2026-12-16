@@ -311,21 +311,126 @@ function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.items)
 let db=load();
 const ui={tab:'hoy',area:'',filter:'activas',pr:{},prMode:false};
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('⚠️ No se pudo guardar: almacenamiento lleno o bloqueado')}syncSoon();if(typeof calSoon==='function')calSoon()}
-/* ---------- Sincronización con Google Drive ----------
-   El link y la clave se guardan solo en este celular (nunca en el código). */
-const SYNC_KEY='sc_sync';let syncT=0,syncFirst=0,syncBusy=false;
+/* ---------- Sincronización con Google Drive (sube y baja) ----------
+   El link y la clave se guardan solo en este celular (nunca en el código).
+   Cada celular tiene un id propio (disp) y recuerda la última versión de Drive que vio (rev).
+   Si Drive tiene algo más nuevo de otro celular, la app pregunta antes de pisarlo. */
+const SYNC_KEY='sc_sync';let syncT=0,syncFirst=0,syncBusy=false,driveBusy=false;
 function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_KEY))||{}}catch(e){return {}}}
 function syncSave(c){try{localStorage.setItem(SYNC_KEY,JSON.stringify(c))}catch(e){}}
-function syncSoon(){const c=syncCfg();if(!c.url||!c.token)return;if(!syncFirst)syncFirst=Date.now();clearTimeout(syncT);
+function syncDisp(){const c=syncCfg();if(!c.disp){c.disp='cel-'+uid();syncSave(c)}return c.disp}
+function dbEmpty(d){d=d||db;return !(d.items||[]).length&&!(d.projects||[]).length&&!Object.keys(d.logs||{}).some(k=>Object.keys(d.logs[k]||{}).length)}
+function syncSoon(){const c=syncCfg();if(!c.url||!c.token||c.conf)return;if(!syncFirst)syncFirst=Date.now();clearTimeout(syncT);
   if(Date.now()-syncFirst>60000){syncNow(false);return}syncT=setTimeout(()=>syncNow(false),5000)}
-function syncNow(show){
+function drivePost(body){const c=syncCfg();return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({token:c.token},body))}).then(r=>r.json())}
+const oldScript=j=>!j.ok&&j.error==='copia vacía';
+function syncNow(show,forzar){
   const c=syncCfg();clearTimeout(syncT);syncT=0;syncFirst=0;
   if(!c.url||!c.token){if(show)toast('Primero pega el link y la clave');return Promise.resolve(false)}
+  if(c.conf&&!forzar){if(show)driveConflict();return Promise.resolve(false)}
+  /* Un celular vacío nunca sube solo: así no borra lo que hay en Drive */
+  if(dbEmpty()&&!forzar){if(show)toast('Este celular está vacío; no subo nada. Usa «Traer de Drive».');return Promise.resolve(false)}
   if(syncBusy){syncSoon();return Promise.resolve(false)}syncBusy=true;
-  return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:c.token,backup:backupJSON()})})
-    .then(r=>r.json()).then(j=>{const k=syncCfg();if(j.ok){k.ok=Date.now();k.err=''}else k.err=j.error||'error';syncSave(k);if(show)toast(j.ok?'Sincronizado con Drive ✓':'⚠️ '+k.err);return !!j.ok})
+  return drivePost({backup:backupJSON(),base:c.rev||0,disp:syncDisp(),elementos:db.items.length,forzar:!!forzar})
+    .then(j=>{const k=syncCfg();
+      if(j.ok){k.ok=Date.now();k.err='';k.conf=null;if(j.rev)k.rev=j.rev}
+      else if(j.conflicto||j.protegido){k.conf={rev:j.rev,act:j.actualizado,disp:j.dispositivo,n:j.elementos,prot:!!j.protegido};k.err=''}
+      else k.err=j.error||'error';
+      syncSave(k);
+      if(k.conf){driveConflict()}else if(show)toast(j.ok?'Sincronizado con Drive ✓':'⚠️ '+k.err);
+      return !!j.ok})
     .catch(e=>{const k=syncCfg();k.err='sin conexión';syncSave(k);if(show)toast('No se pudo sincronizar. Revisa el link o la conexión.');return false})
-    .finally(()=>{syncBusy=false})}
+    .finally(()=>{syncBusy=false;if(ui.tab==='mas'&&typeof paint==='function')paint()})}
+/* Mira en Drive si hay algo más nuevo que lo de este celular */
+function driveCheck(){
+  const c=syncCfg();if(!c.url||!c.token||driveBusy)return Promise.resolve(null);driveBusy=true;
+  return drivePost({accion:'estado'}).then(j=>{const k=syncCfg();k.chk=Date.now();
+      if(oldScript(j)){k.v=1;syncSave(k);return j}
+      if(!j.ok){syncSave(k);return j}
+      k.v=j.version||2;
+      if(j.rev>(k.rev||0)&&dbEmpty()){syncSave(k);driveBusy=false;return driveDown(true).then(()=>j)}
+      if(j.rev>(k.rev||0)&&j.dispositivo&&j.dispositivo!==syncDisp())k.conf={rev:j.rev,act:j.actualizado,disp:j.dispositivo,n:j.elementos};
+      syncSave(k);if(k.conf)driveConflict();return j})
+    .catch(()=>null).finally(()=>{driveBusy=false})}
+/* Trae la copia de Drive. auto=true: el celular está vacío y se restaura sin preguntar. */
+let pendingRev=null;
+function driveDown(auto){
+  const c=syncCfg();if(!c.url||!c.token){toast('Primero pega el link y la clave');return Promise.resolve(false)}
+  if(!auto)toast('Trayendo tu copia de Drive…');
+  return drivePost({accion:'bajar'}).then(j=>{
+      if(oldScript(j)){const k=syncCfg();k.v=1;syncSave(k);toast('⚠️ Falta publicar la versión nueva del script en Drive (ver Más).');return false}
+      if(!j.ok){toast('⚠️ '+(j.error||'No pude traer la copia'));return false}
+      if(!j.backup){toast('Drive todavía no tiene copia. Subo la de este celular.');const k=syncCfg();k.conf=null;syncSave(k);syncNow(true);return false}
+      const d=parseBackup(j.backup);
+      if(auto&&dbEmpty()){applyRestore(d,j.rev);celebrate('ok','Recuperé todo desde Drive ✓',d.items.length+' elementos, '+d.projects.length+' proyectos y '+Object.keys(d.logs).length+' días de registros.');return true}
+      pendingRestore=d;pendingRev=j.rev||0;
+      openModal('<b>☁️ Traer copia de Drive</b><div class="small">Guardada '+(j.actualizado?new Date(j.actualizado).toLocaleString('es-CO'):'')+'</div><div class="kts">'+tile('Elementos',d.items.length,'tareas, notas, capturas')+tile('Proyectos',d.projects.length,'')+tile('Días',Object.keys(d.logs).length,'con registros')+'</div><div class="note">Esto reemplaza lo que tiene ahora este celular por lo de Drive.</div><div class="row"><button class="b ok" data-act="restoreGo">Sí, traer</button><button class="b2" data-act="closem">Cancelar</button></div>');
+      return true})
+    .catch(e=>{toast('No pude traer la copia: '+(e&&e.message||'sin conexión'));return false})}
+function applyRestore(d,rev){
+  const b=blank();db=Object.assign(b,d);db.settings=Object.assign(blank().settings,d.settings||{});migrate();
+  if(rev!=null){const k=syncCfg();k.rev=rev;k.conf=null;k.ok=Date.now();k.err='';syncSave(k)}
+  commit()}
+function driveConflict(){
+  const c=syncCfg(),f=c.conf;if(!f||document.querySelector('#modal.open'))return;
+  const cuando=f.act?new Date(f.act).toLocaleString('es-CO'):'';
+  openModal('<b>☁️ '+(f.prot?'Drive tiene muchos más datos':'Hay datos más nuevos en Drive')+'</b><div class="small">'
+    +(f.prot?'En Drive hay '+f.n+' elementos y en este celular solo '+db.items.length+'. No subí nada para no borrar lo de Drive.':'Se guardaron desde otro celular'+(cuando?' el '+cuando.replace(/\.$/,''):'')+'. No subí nada para no pisarlos.')
+    +'</div><div class="row"><button class="b ok" data-act="drdown">Traer los de Drive</button><button class="b3" data-act="drkeep">Quedarme con los de este celular</button></div><button class="b2" data-act="closem">Decidir después</button>')}
+/* Cada cierto tiempo: mira Drive, limpia avisos viejos y archiva meses viejos */
+function driveTick(){
+  pruneFired();
+  const c=syncCfg();if(!c.url||!c.token)return;
+  if(c.chk&&Date.now()-c.chk<9*60000&&!c.conf)return archiveRun();
+  driveCheck().then(()=>archiveRun())}
+function pruneFired(){const lim=addDays(today(),-3);let n=0;Object.keys(db.fired||{}).forEach(k=>{if(k.slice(0,10)<lim){delete db.fired[k];n++}});if(n)persist()}
+
+/* ---------- Archivo de meses viejos ----------
+   Los meses que ya pasaron hace más de 210 días salen del celular y quedan en Drive
+   (hoja archivo-AAAA-MM). Se guardan más de 200 días para no cortar las rachas, y el
+   puntaje (XP) de lo archivado se conserva en db.xpArch para que el nivel no baje. */
+const ARCH_DIAS=210,ARCH_MAPS=['logs','grpLog','gymLog','water','reviews','diary','minDays'];
+let archBusy=false;
+function itemDay(i){const ts=i.doneAt||i.droppedAt||i.confirmedAt||i.created;return ts?dstr(new Date(ts)):''}
+function archMonths(){
+  const lim=addDays(today(),-ARCH_DIAS).slice(0,7),ms=new Set(),A=db.archivo||{};
+  ARCH_MAPS.forEach(k=>Object.keys(db[k]||{}).forEach(d=>{if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d.slice(0,7)<lim)ms.add(d.slice(0,7))}));
+  db.items.forEach(i=>{if(i.status==='done'||i.status==='dropped'){const d=itemDay(i);if(d&&d.slice(0,7)<lim)ms.add(d.slice(0,7))}});
+  return [...ms].filter(m=>!(A[m]&&A[m].vuelta&&Date.now()-A[m].vuelta<30*DAYMS)).sort()}
+function archPack(m){
+  const mapas={};ARCH_MAPS.forEach(k=>{const o={};Object.keys(db[k]||{}).forEach(d=>{if(d.slice(0,7)===m)o[d]=db[k][d]});if(Object.keys(o).length)mapas[k]=o});
+  const items=db.items.filter(i=>(i.status==='done'||i.status==='dropped')&&itemDay(i).slice(0,7)===m);
+  return {mapas,items}}
+function xpRaw(){XP=null;const x=xpCalc()-(db.xpArch||0);XP=null;return x}
+function archiveRun(force){
+  const c=syncCfg();if(archBusy||!c.url||!c.token||c.conf||(c.v||2)<2)return Promise.resolve(0);
+  if(!force&&c.arch&&Date.now()-c.arch<20*36e5)return Promise.resolve(0);
+  const ms=archMonths().slice(0,3);const k0=syncCfg();k0.arch=Date.now();syncSave(k0);
+  if(!ms.length)return Promise.resolve(0);
+  archBusy=true;let done=0;
+  return ms.reduce((p,m)=>p.then(()=>{const pk=archPack(m);
+      return drivePost({accion:'archivar',mes:m,datos:pk}).then(j=>{
+        if(!j.ok){if(oldScript(j)){const k=syncCfg();k.v=1;syncSave(k)}throw new Error(j.error||'error')}
+        const x0=xpRaw();
+        Object.keys(pk.mapas).forEach(k=>Object.keys(pk.mapas[k]).forEach(d=>{delete db[k][d]}));
+        const ids=new Set(pk.items.map(i=>i.id));db.items=db.items.filter(i=>!ids.has(i.id));
+        const dx=Math.max(0,x0-xpRaw());db.xpArch=(db.xpArch||0)+dx;
+        db.archivo=db.archivo||{};const a=db.archivo[m]||{};
+        db.archivo[m]={at:Date.now(),dias:Object.keys(pk.mapas.logs||{}).length+(a.vuelta?0:(a.dias||0)),items:pk.items.length+(a.vuelta?0:(a.items||0)),xp:(a.vuelta?0:(a.xp||0))+dx};
+        done++})}),Promise.resolve())
+    .then(()=>{if(done){commit();toast('📦 '+done+(done>1?' meses viejos archivados':' mes viejo archivado')+' en Drive')}return done})
+    .catch(()=>{if(done)commit();return done}).finally(()=>{archBusy=false})}
+/* Trae de vuelta un mes archivado (queda 30 días en el celular y luego se archiva otra vez) */
+function archBack(m){
+  toast('Trayendo '+m+' de Drive…');
+  return drivePost({accion:'archivo',mes:m}).then(j=>{
+    if(!j.ok){toast('⚠️ '+(j.error||'No pude traer el mes'));return}
+    const d=j.datos||{},mp=d.mapas||{};
+    Object.keys(mp).forEach(k=>{db[k]=db[k]||{};Object.keys(mp[k]).forEach(x=>{if(db[k][x]==null)db[k][x]=mp[k][x]})});
+    const have=new Set(db.items.map(i=>i.id));(d.items||[]).forEach(i=>{if(i&&i.id&&!have.has(i.id))db.items.push(i)});
+    const a=(db.archivo||{})[m]||{};db.xpArch=Math.max(0,(db.xpArch||0)-(a.xp||0));
+    db.archivo[m]=Object.assign({},a,{vuelta:Date.now(),xp:0});commit();toast(MONTHS[+m.slice(5)-1]+' '+m.slice(0,4)+' está de vuelta por 30 días ✓')})
+    .catch(()=>toast('No pude traer el mes. Revisa la conexión.'))}
 /* ---------- Cambios de Claude ----------
    Trae ./cambios.json, muestra una vista previa y lo fusiona por id sin pisar lo que ya cambiaste. */
 const PATCH_KEY='sc_prepatch';
@@ -366,10 +471,19 @@ function patchUndo(){
   if(!confirm('Vuelve todo a como estaba antes de aplicar los cambios de Claude. Lo que hayas registrado después se pierde. ¿Seguir?'))return;
   db=o;try{localStorage.removeItem(PATCH_KEY)}catch(e){}ui.patch=null;commit();toast('Cambios deshechos')}
 
-function syncCard(){const c=syncCfg(),on=!!(c.url&&c.token);
-  return '<section class="card"><b>☁️ Sincronizar con Google Drive</b><div class="small">'+(on?'Activa · última vez: '+(c.ok?new Date(c.ok).toLocaleString('es-CO'):'aún no')+(c.err?' · ⚠️ '+esc(c.err):''):'Pega el link y la clave del buzón en Drive. Se guardan solo en este celular.')+'</div>'
+function syncCard(){const c=syncCfg(),on=!!(c.url&&c.token),A=db.archivo||{},am=Object.keys(A).sort();
+  let st='';
+  if(on){
+    if(c.conf)st='<div class="badge bad">⚠️ '+(c.conf.prot?'Drive tiene muchos más datos que este celular':'Hay datos más nuevos en Drive desde otro celular')+'. No se sube nada hasta que decidas.</div><div class="row"><button class="b ok" data-act="drdown">Traer los de Drive</button><button class="b3" data-act="drkeep">Quedarme con los de este celular</button></div>';
+    else if(c.v===1)st='<div class="badge bad">⚠️ El script de Drive es la versión vieja: sube pero no baja ni archiva. Publica la versión nueva (instrucciones en drive/LEEME.md del repositorio).</div>';
+    st+='<div class="small">Activa · última subida: '+(c.ok?new Date(c.ok).toLocaleString('es-CO'):'aún no')+(c.err?' · ⚠️ '+esc(c.err):'')+'</div>';
+  }else st='<div class="small">Pega el link y la clave del buzón en Drive. Se guardan solo en este celular.</div><div class="note">¿Cambiaste de celular? Pega aquí el mismo link y la misma clave: la app trae todo sola.</div>';
+  return '<section class="card"><b>☁️ Sincronizar con Google Drive</b>'+st
    +'<input id="syurl" placeholder="Link del Apps Script (termina en /exec)" value="'+esc(c.url||'')+'"><input id="sytk" type="password" placeholder="Clave" value="'+esc(c.token||'')+'">'
-   +'<button class="b" data-act="sysave">Guardar y sincronizar</button>'+(on?' <button class="b2" data-act="synow">Sincronizar ahora</button>':'')+'</section>'}
+   +'<button class="b" data-act="sysave">Guardar y sincronizar</button>'+(on?' <button class="b2" data-act="synow">Subir ahora</button> <button class="b2" data-act="drdown">Traer de Drive</button>':'')
+   +(on?'<div class="small" style="margin-top:8px"><b>📦 Meses archivados</b> · los meses de hace más de '+ARCH_DIAS+' días se guardan en Drive y salen del celular para no llenarlo. Tus rachas y tu nivel no cambian.</div>'
+     +(am.length?am.map(m=>'<div class="rr"><span>'+MONTHS[+m.slice(5)-1]+' '+m.slice(0,4)+'<br><small>'+(A[m].vuelta?'De vuelta en el celular':(A[m].dias||0)+(A[m].dias===1?' día':' días')+' · '+(A[m].items||0)+(A[m].items===1?' tarea cerrada':' tareas cerradas'))+'</small></span>'+(A[m].vuelta?'':'<button class="b3 mini" data-act="arback" data-m="'+m+'">Traer de vuelta</button>')+'</div>').join(''):'<div class="small">Aún no hay meses archivados.</div>'):'')
+   +'</section>'}
 function commit(){FQ={};CYC={};HF={};STK={};AH=null;XP=null;persist();if(typeof paint==='function')paint();if(typeof scheduleAch==='function')scheduleAch()}
 
 /* ---------- Analizador de capturas ---------- */
@@ -1048,7 +1162,7 @@ async function notify(title,body,tag,url,actions,noOS){
 function nextWeeklySlot(){const m=nowMin();const s=['10:30','14:00','17:00','21:00'].find(x=>toMin(x)>m);return s||null}
 function weeklyRec(date){return db.weekly.find(w=>w.date===(date||today()))}
 function weeklyDone(){const w=weeklyRec();return !!(w&&w.end&&w.finEnd)}
-function backupDue(){return Date.now()-(db.lastBackup||db.created)>=2*DAYMS}
+function backupDue(){const c=syncCfg();if(c.ok&&!c.conf&&Date.now()-c.ok<2*DAYMS)return false;return Date.now()-(db.lastBackup||db.created)>=2*DAYMS}
 function slots(){
   const d=today(),dt=dayType(),out=[],tm=addDays(d,1),tmWork=['wd','satW'].includes(dtOf(tm));
   /* 3 avisos al día, máximo 3 cosas cada uno */
@@ -1715,7 +1829,7 @@ function takeShare(){try{const q=new URLSearchParams(location.search);if(!(q.has
 function viewHoy(){
   const d=today(),now=fromStr(d),dt=dayType(),pr=progressNow(),C=CMP();
   let h='';
-  if(!db.items.length&&!db.projects.length&&!Object.keys(db.logs).some(k=>Object.keys(db.logs[k]).length))h+='<section class="card next"><b>👋 ¿Vienes de la versión anterior?</b><div class="small">Restaura tu copia (.json) para recuperar tus tareas, proyectos y registros.</div><label class="b fl" for="restoreInput">📂 Restaurar mi copia</label></section>';
+  if(!db.items.length&&!db.projects.length&&!Object.keys(db.logs).some(k=>Object.keys(db.logs[k]).length))h+='<section class="card next"><b>👋 ¿Cambiaste de celular?</b><div class="small">Conecta Google Drive con tu link y tu clave y la app trae todo sola. Si tienes un archivo .json, también puedes restaurarlo.</div><button class="b" data-act="gosync">☁️ Conectar Drive</button><label class="b2 fl" for="restoreInput">📂 Restaurar archivo</label></section>';
   const all=dueTasks(),overdue=all.filter(i=>i.date<d),todayL=all.filter(i=>i.date===d);
   const agenda=todayL.filter(i=>i.time).sort((a,b)=>a.time.localeCompare(b.time)),rest=todayL.filter(i=>!i.time);
   const inbox=db.items.filter(i=>i.status==='inbox'),hs=habitsFor(dt),hr=hs.filter(x=>isResolved(x)).length;
@@ -2043,7 +2157,7 @@ let XP=null,achT=0;
 const LVL_NAMES=['Inicio','Arrancando','En marcha','Constante','Disciplinado','Enfocado','Imparable','Ejemplo','Maestro del hábito','Leyenda'];
 const lvlNeed=n=>250*n*(n-1);
 function xpCalc(){
-  if(XP!=null)return XP;const map={};allHabits().forEach(h=>{(map[h.id]=map[h.id]||[]).push(h)});let xp=0;
+  if(XP!=null)return XP;const map={};allHabits().forEach(h=>{(map[h.id]=map[h.id]||[]).push(h)});let xp=db.xpArch||0;
   Object.keys(db.logs).forEach(d=>{const L=db.logs[d],dt=dtOf(d);Object.keys(L).forEach(id=>{const hs=map[id];if(!hs||!L[id])return;const h=hs.find(x=>x.dt.includes(dt))||hs[0],st=hState(h,d,dt);xp+=st==='ok'?10:st==='late'?4:0})});
   xp+=(db.top3log||[]).filter(x=>x.res==='done').length*30+db.weekly.filter(w=>w.end).length*100+Object.keys(db.gymLog||{}).filter(gymAttended).length*20+Object.values(db.diary||{}).filter(x=>x&&x.mood).length*10;
   return XP=xp;
@@ -2639,7 +2753,7 @@ const ACT={
  saveedit:d=>{const i=readEditor(d.id,document.querySelector('#modal .ed'));if(i&&i.status==='someday'){toast('💤 Guardada en Algún día')}else if(i&&i.status==='inbox'){confirmItem(i);toast('Organizada como '+i.type+' ✓')}closeModal();commit();altaCheck()},
  closem:()=>closeModal(),
  capClose:()=>closeModal(),
- restoreGo:()=>{const d=pendingRestore;if(!d)return;pendingRestore=null;const b=blank();db=Object.assign(b,d);db.settings=Object.assign(blank().settings,d.settings||{});migrate();closeModal();commit();celebrate('ok','Copia restaurada ✓',db.items.length+' elementos, '+db.projects.length+' proyectos y '+Object.keys(db.logs).length+' días de registros recuperados.')},
+ restoreGo:()=>{const d=pendingRestore;if(!d)return;pendingRestore=null;const rv=pendingRev;pendingRev=null;closeModal();applyRestore(d,rv);celebrate('ok','Copia restaurada ✓',db.items.length+' elementos, '+db.projects.length+' proyectos y '+Object.keys(db.logs).length+' días de registros recuperados.')},
  hhide:d=>{if(!confirm('¿Ocultar «'+d.n+'» de tu rutina? Lo recuperas en ⚙️ → Hábitos ocultos.'))return;db.hidden=db.hidden||[];if(!db.hidden.includes(d.n))db.hidden.push(d.n);commit();toast('Oculto: '+d.n)},
  hhidesel:()=>{const v=document.getElementById('hidesel').value;if(v)ACT.hhide({n:v})},
  hshow:d=>{db.hidden=(db.hidden||[]).filter(x=>x!==d.n);commit();toast('Recuperado: '+d.n)},
@@ -2767,8 +2881,17 @@ const ACT={
  sysave:()=>{const u=(document.getElementById('syurl').value||'').trim(),t=(document.getElementById('sytk').value||'').trim();
    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)){toast('El link debe empezar por https://script.google.com/ y terminar en /exec');return}
    if(t.length<16){toast('La clave parece incompleta');return}
-   const c=syncCfg();c.url=u;c.token=t;c.err='';syncSave(c);syncNow(true).then(()=>{if(ui.tab==='mas')paint()})},
+   const c=syncCfg();const nuevo=c.url!==u||c.token!==t;c.url=u;c.token=t;c.err='';if(nuevo){c.rev=0;c.conf=null;c.chk=0}syncSave(c);syncDisp();
+   toast('Conectando con Drive…');driveCheck().then(j=>{const k=syncCfg();if(!j){toast('No pude conectar. Revisa el link o la conexión.');return}
+     if(!j.ok&&!oldScript(j)){toast('⚠️ '+(j.error||'error'));return}
+     if(dbEmpty()&&oldScript(j)){toast('⚠️ Para traer tus datos falta publicar la versión nueva del script en Drive.');return}
+     if(k.conf||dbEmpty())return;
+     return syncNow(true)}).then(()=>{if(ui.tab==='mas')paint()})},
  synow:()=>syncNow(true).then(()=>{if(ui.tab==='mas')paint()}),
+ drdown:()=>{closeModal();driveDown(false)},
+ drkeep:()=>{closeModal();if(!confirm('Lo que hay en Drive se reemplaza por lo de este celular. La copia anterior queda guardada en Drive 7 días. ¿Seguir?'))return;const k=syncCfg();k.conf=null;syncSave(k);syncNow(true,true)},
+ arback:d=>archBack(d.m),
+ gosync:()=>{ui.tab='mas';paint();setTimeout(()=>{const e=document.getElementById('syurl');if(e){e.scrollIntoView({block:'center'});e.focus()}},50)},
  install:async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;paint()},
  outing:()=>{db.outing=today();commit()},
  gadd:d=>{const k=d.day?+d.day:gymDayFor(),el=document.getElementById(d.day?'gnd_'+k:'gn_'+d.comp),t=el&&el.value.trim();if(!t)return;
@@ -2833,7 +2956,7 @@ function tick(){
   if(tk%10===0){
     if(lastDay!==today()){lastDay=today();CYC={};ensureDaily();paint()}
     const m=nowMin();if(ui.tab==='hoy'&&m!==lastMin&&!document.querySelector('#view input:focus,#view textarea:focus,#view select:focus')){const gate=['09:00','11:45','17:00'].some(x=>toMin(x)===m);if(gate)paint()}lastMin=m;
-    checkOvertime();runSchedule();if(tk%300===0)calSync(false);
+    checkOvertime();runSchedule();if(tk%300===0)calSync(false);if(tk===10||tk%600===0)driveTick();
   }
 }
 function migrate(){
