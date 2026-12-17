@@ -1045,28 +1045,28 @@ async function notify(title,body,tag,url,actions,noOS){
     }
   }catch(e){}
 }
-function nextWeeklySlot(){const m=nowMin();const s=['10:30','14:00','17:00','21:00'].find(x=>toMin(x)>m);return s||null}
 function weeklyRec(date){return db.weekly.find(w=>w.date===(date||today()))}
 function weeklyDone(){const w=weeklyRec();return !!(w&&w.end&&w.finEnd)}
 function backupDue(){return Date.now()-(db.lastBackup||db.created)>=2*DAYMS}
+/* Avisos esenciales (decisión del 16 dic 2026): solo estos suenan.
+   1) tus 3 tareas de la mañana, 2) tareas con hora, 10 min antes, 3) cierre del día,
+   4) hora de dormir (30 min antes) y 5) revisión semanal (viernes y domingo).
+   Lo demás (agua, hábitos clave, cómo vas, pendientes, copia, seguimientos, revisión mensual...) se ve solo dentro de la app. */
+const minHM=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const AM8={title:'🎯 Tus 3 tareas principales',body:'Ábrelas y empieza por la primera.'};
+const CLOSE_T='🌙 Cierre del día',WK_T='🗓️ Revisión semanal',WK_B='Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.',WKFRI_T='🗓️ El domingo toca tu revisión semanal';
+function sleepHabit(dt,d){return habitsFor(dt,d).find(x=>/^dormir$/i.test(x.name))}
+function sleepMin(h,dt){const id=h&&h.kind==='time'&&hp(h,dt).ideal;return id?Math.max(0,toMin(id)-30):1365}
+function taskAlert(i){return {title:(i.type==='Evento'?'📅 ':'⏰ ')+'En 10 min: '+i.text.replace(/\s+/g,' ').slice(0,100),body:'A las '+fmt12(i.time)}}
+function wkFriDay(d){return fromStr(d).getDay()===5&&!(db.vacations||{})[addDays(d,2)]}
 function slots(){
-  const d=today(),dt=dayType(),out=[],tm=addDays(d,1),tmWork=['wd','satW'].includes(dtOf(tm));
-  /* 3 avisos al día, máximo 3 cosas cada uno */
-  out.push({id:'am8',at:'08:00',win:120,build:()=>{const t=top3Active();return {title:'🎯 Tus 3 tareas principales',body:t.length?t.slice(0,3).map((x,i)=>(i+1)+'. '+x.text.replace(/\s+/g,' ').slice(0,90)).join('\n'):'Aún no las eliges. Ábrelas en Organizar → Revisión.',url:'./#hoy'}}});
-  out.push({id:'pm12',at:'12:00',win:120,build:()=>{const pr=progressNow(),t=top3Active(),nx=nextHabit(dayType());return {title:'📊 Cómo vas: '+pr.pct+' % de tus hábitos',body:['🎯 Tareas principales pendientes: '+t.length+' de 3',nx?'▶ Sigue: '+hName(nx):'✓ Rutina al día',lateHabits().length?'❗ Hábitos con hora sin registrar: '+lateHabits().length:''].filter(Boolean).slice(0,3).join('\n'),url:'./#hoy'}}});
-  out.push({id:'pm4',at:'16:00',win:120,cond:()=>pendingList().length>0,build:()=>{const p=pendingList();return {title:'⏳ Lo que falta de hoy ('+p.length+')',body:p.slice(0,3).map(x=>(x.high?'❗ ':'• ')+x.label.replace(/\s+/g,' ').slice(0,90)).join('\n'),url:'./#hoy'}}});
-  tasks().filter(i=>i.date===d&&i.time).forEach(i=>out.push({id:'it'+i.id,at:i.time,win:20,title:(i.type==='Evento'?'📅 ':'⏰ ')+i.text,body:'Programado para las '+fmt12(i.time),url:'./#hoy'}));
-  if(fromStr(d).getDay()===5&&dtOf(tm)!=='sun')out.push({id:'friq',at:'19:00',win:240,cond:()=>db.satWork[tm]===undefined,title:'❓ ¿Mañana sábado trabajas?',body:'Confírmalo antes de guardar el carro.',url:'./#hoy'});
-  if(dt==='sun'&&isRealSunday(d))['10:30','14:00','17:00','21:00'].forEach(t=>out.push({id:'wk'+t,at:t,win:25,cond:()=>!weeklyDone(),title:'🗓️ Revisión semanal',body:'Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.',url:'./#revision'}));
-  if(dt==='sun'&&tmWork)out.push({id:'sun930',at:'21:30',win:25,cond:()=>nightMissing('sun').length>0,build:()=>({title:'🌙 Mañana trabajas',body:'Te faltan: '+nightMissing('sun').map(h=>h.name).join(', '),url:'./#habitos'})});
-  if(fromStr(d).getDay()===1)out.push({id:'mon730',at:'07:30',win:90,cond:()=>!!curImprove(),build:()=>({title:'🔧 Tu mejora de esta semana',body:curImprove().improve,url:'./#hoy'})});
-  keySlots(dt).forEach(x=>out.push(x));waterSlots().forEach(x=>out.push(x));
-  if(isLastSunday(d))out.push({id:'mon10',at:'10:00',win:120,cond:()=>!((db.monthly||{})[monKey()]||{}).end,title:'🗓️ Revisión mensual',body:'Hoy es el último domingo del mes: 15 minutos para revisar '+MONTHS[fromStr(d).getMonth()]+'.',url:'./#revision'});
-  delegDue().slice(0,2).forEach(i=>out.push({id:'dg'+i.id,at:'09:30',win:300,title:'👥 Seguimiento: '+i.deleg.to,body:i.text.slice(0,90),url:'./#hoy'}));
-  out.push({id:'sleep45',at:'22:45',win:40,cond:()=>{const s=habitsFor(dt).find(x=>/^dormir$/i.test(x.name));return s&&!logOf(s.id)},build:()=>{const m=habitsFor(dt).filter(x=>x.block==='Noche'&&!/^dormir$/i.test(x.name)&&!isResolved(x));return {title:'😴 En 30 minutos a dormir',body:m.length?'Te faltan: '+m.map(x=>x.name).join(', '):'Ya terminaste tu noche. ¡A descansar!',url:'./#hoy'}}});
-  {const dh=habitsFor(dt).find(y=>/diary$/.test(y.id));if(dh)out.push({id:'close',at:closeAt(),win:90,cond:()=>!isResolved(dh),build:()=>{const t=(db.top3v2||[]).length;return {title:'🌙 Cierre del día',body:'Revisa lo que hiciste, mueve lo pendiente y elige tus 3 de mañana'+(t?' (ya tienes '+t+')':'')+'. 5 minutos.',url:'./#hoy'}}})}
-  if(fromStr(d).getDay()===5&&!(db.vacations||{})[addDays(d,2)])out.push({id:'wkfri',at:'17:30',win:120,title:'🗓️ El domingo toca tu revisión semanal',body:'Hoy anota todo lo que tengas en la cabeza para llegar con la bandeja lista.',url:'./#hoy'});
-  out.push({id:'bk',at:'12:00',win:600,cond:backupDue,title:'💾 Copia de seguridad',body:'Han pasado 2 días. Guárdala en Google Drive con un toque.',url:'./#mas'});
+  const d=today(),dt=dayType(),out=[];
+  out.push({id:'am8',at:'08:00',win:120,build:()=>{const t=top3Active();return {title:AM8.title,body:t.length?t.slice(0,3).map((x,i)=>(i+1)+'. '+x.text.replace(/\s+/g,' ').slice(0,90)).join('\n'):'Aún no las eliges. Ábrelas en Organizar → Revisión.',url:'./#hoy'}}});
+  tasks().filter(i=>i.date===d&&i.time).forEach(i=>{const a=taskAlert(i);out.push({id:'ip'+i.id,at:minHM(Math.max(0,toMin(i.time)-10)),win:15,title:a.title,body:a.body,url:'./#hoy'})});
+  {const dh=habitsFor(dt).find(y=>/diary$/.test(y.id));if(dh)out.push({id:'close',at:closeAt(),win:90,cond:()=>!isResolved(dh),build:()=>{const t=(db.top3v2||[]).length;return {title:CLOSE_T,body:'Revisa lo que hiciste, mueve lo pendiente y elige tus 3 de mañana'+(t?' (ya tienes '+t+')':'')+'. 5 minutos.',url:'./#hoy'}}})}
+  {const s=sleepHabit(dt);if(s)out.push({id:'sleep',at:minHM(sleepMin(s,dt)),win:40,cond:()=>!logOf(s.id),build:()=>{const m=habitsFor(dt).filter(x=>x.block==='Noche'&&!/^dormir$/i.test(x.name)&&!isResolved(x));return {title:'😴 En 30 minutos a dormir',body:m.length?'Te faltan: '+m.map(x=>x.name).join(', '):'Ya terminaste tu noche. ¡A descansar!',url:'./#hoy'}}})}
+  if(wkFriDay(d))out.push({id:'wkfri',at:'17:30',win:120,title:WKFRI_T,body:'Hoy anota todo lo que tengas en la cabeza para llegar con la bandeja lista.',url:'./#hoy'});
+  if(dt==='sun'&&isRealSunday(d))out.push({id:'wk',at:'10:30',win:120,cond:()=>!weeklyDone(),title:WK_T,body:WK_B,url:'./#revision'});
   return out;
 }
 function runSchedule(){
@@ -1099,20 +1099,16 @@ function calAlerts(){
   const d=today(),now=Date.now(),out=[];
   const add=(id,ts,t,b)=>{if(ts>now+60000)out.push({id:String(id),at:ts,t:String(t).slice(0,120),b:String(b||'').slice(0,300)})};
   try{slots().forEach(s=>{if(db.fired[d+'|'+s.id])return;if(s.cond&&!s.cond())return;let c;try{c=s.build?s.build():s}catch(e){return}add(s.id+d,atTs(d,toMin(s.at)),c.title,c.body)})}catch(e){}
-  for(let k=1;k<=3;k++){const dd=addDays(d,k),dow=fromStr(dd).getDay();
+  for(let k=1;k<=3;k++){const dd=addDays(d,k),dow=fromStr(dd).getDay(),dtx=dtOf(dd);
     try{
-      add('am8'+dd,atTs(dd,480),'🎯 Tus 3 tareas principales','Ábrelas y empieza por la primera.');
-      add('pm12'+dd,atTs(dd,720),'📊 Revisa cómo vas','Mira tu plan y lo que falta del día.');
-      add('pm4'+dd,atTs(dd,960),'⏳ Lo que falta de hoy','Revisa tus pendientes.');
-      add('close'+dd,atTs(dd,toMin(closeAt())),'🌙 Cierre del día','Revisa el día y elige tus 3 de mañana. 5 minutos.');
-      add('sl'+dd,atTs(dd,1365),'😴 En 30 minutos a dormir','Termina tu noche.');
-      if(dow===0)['10:30','14:00','17:00','21:00'].forEach(t=>add('wk'+t+dd,atTs(dd,toMin(t)),'🗓️ Revisión semanal','Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.'));
-      if(dow===5)add('wkfri'+dd,atTs(dd,1050),'🗓️ El domingo toca tu revisión semanal','Anota hoy lo que tengas en la cabeza.');
-      const dtx=dtOf(dd);habitsFor(dtx,dd).forEach(h=>{const kk=KEYH.find(x=>x.rx.test(h.name));if(!kk||h.kind!=='time')return;add('key'+h.id+dd,atTs(dd,Math.max(0,toMin(hp(h,dtx).ideal)+kk.off)),kk.t,kk.b)});
+      add('am8'+dd,atTs(dd,480),AM8.title,AM8.body);
+      add('close'+dd,atTs(dd,toMin(closeAt())),CLOSE_T,'Revisa el día y elige tus 3 de mañana. 5 minutos.');
+      {const s=sleepHabit(dtx,dd);if(s)add('sleep'+dd,atTs(dd,sleepMin(s,dtx)),'😴 En 30 minutos a dormir','Termina tu noche.')}
+      if(dow===0&&isRealSunday(dd))add('wk'+dd,atTs(dd,630),WK_T,WK_B);
+      if(wkFriDay(dd))add('wkfri'+dd,atTs(dd,1050),WKFRI_T,'Anota hoy lo que tengas en la cabeza.');
     }catch(e){}}
-  try{tasks().filter(i=>i.date&&i.time&&i.date>=d&&i.date<=addDays(d,14)).forEach(i=>{const m=toMin(i.time),tx=i.text.replace(/\s+/g,' ').slice(0,100),ic=i.type==='Evento'?'📅 ':'⏰ ';
-    if(i.date!==d)add('it'+i.id+i.date,atTs(i.date,m),ic+tx,'Programado para las '+fmt12(i.time));
-    add('ip'+i.id+i.date,atTs(i.date,m-10),'En 10 min: '+tx,'A las '+fmt12(i.time))})}catch(e){}
+  /* Tareas con hora de los próximos días (las de hoy ya vienen en slots), solo 10 min antes */
+  try{tasks().filter(i=>i.date&&i.time&&i.date>d&&i.date<=addDays(d,14)).forEach(i=>{const a=taskAlert(i);add('ip'+i.id+i.date,atTs(i.date,toMin(i.time)-10),a.title,a.body)})}catch(e){}
   return out;
 }
 let calBusy=false,calT=0;
@@ -1609,13 +1605,13 @@ function openSpread(){
 }
 function alertsHTML(){
   let h='';const dt=dayType(),d=today();
-  if(typeof Notification!=='undefined'&&Notification.permission==='default')h+='<div class="alert"><b>Activa los avisos</b><div class="small">Para recordarte tu plan, tus tareas con hora y los pendientes.</div><button class="b" data-act="askperm">Activar avisos</button></div>';
+  if(typeof Notification!=='undefined'&&Notification.permission==='default')h+='<div class="alert"><b>Activa los avisos</b><div class="small">Solo 5 avisos: tus 3 tareas de la mañana, tareas con hora (10 min antes), cierre del día, hora de dormir y revisión semanal.</div><button class="b" data-act="askperm">Activar avisos</button></div>';
   {const ov=overloadedDays();if(ov.length){const o=ov[0];h+='<div class="alert"><b>📦 '+dayName(o.d)+' tienes '+o.n+' tareas y tu límite es '+dayLimit()+'</b><div class="small">'+(ov.length>1?'También: '+ov.slice(1,4).map(x=>dayName(x.d).toLowerCase()+' ('+x.n+')').join(', ')+'. ':'')+'Te ayudo a repartirlas sin borrar nada.</div><button class="b" data-act="spread">Repartir</button></div>'}}
   {const ov=timeOverDays();if(ov.length){const o=ov[0];h+='<div class="alert"><b>⏱ '+dayName(o.d)+' tienes '+fmtEst(o.m)+' estimadas y tu capacidad es '+fmtEst(dayCap())+'</b><div class="small">El día es un recipiente de tamaño fijo: elige qué sale.</div><button class="b" data-act="go" data-tab="semana">Ver la semana</button></div>'}}
   {const n=altaList().length;if(n>ALTA_MAX)h+='<div class="alert"><b>🔺 Tienes '+n+' tareas Alta (máximo '+ALTA_MAX+')</b><div class="small">Si todo es urgente, nada lo es. Elige cuáles bajan.</div><button class="b" data-act="ago">Elegir cuáles bajan</button></div>';
    const e=emptyProjects().length;if(e)h+='<div class="alert"><b>🧭 '+e+' proyecto'+(e>1?'s':'')+' sin siguiente paso</b><div class="small">Cada proyecto activo necesita al menos una próxima acción concreta.</div><button class="b" data-act="pgo">Definir uno por uno</button></div>'}
   if(backupDue())h+='<div class="alert"><b>💾 Toca hacer la copia (cada 2 días)</b><div class="small">Guárdala en Google Drive para poder recuperar todo.</div><button class="b" data-act="share">Guardar copia en Drive</button></div>';
-  if(dt==='sun'&&isRealSunday(d)&&!weeklyDone()){const n=nextWeeklySlot();h+='<div class="alert"><b>🗓️ Revisión semanal pendiente</b><div class="small">'+(n?'Si la pospones, el siguiente aviso es a las '+fmt12(n)+'.':'Es el último aviso de hoy.')+'</div><button class="b" data-act="go" data-tab="revision">Empezar</button></div>'}
+  if(dt==='sun'&&isRealSunday(d)&&!weeklyDone()){h+='<div class="alert"><b>🗓️ Revisión semanal pendiente</b><div class="small">'+WK_B+'</div><button class="b" data-act="go" data-tab="revision">Empezar</button></div>'}
   delegDue().slice(0,3).forEach(i=>{h+='<div class="alert"><b>👥 ¿'+esc(i.deleg.to)+' ya entregó «'+esc(i.text.replace(/\s+/g,' ').slice(0,70))+'»?</b><div class="row"><button class="b ok" data-act="drecv" data-id="'+i.id+'">✓ Recibido</button><button class="b2" data-act="dfollow" data-id="'+i.id+'">Aún no (+2 días)</button></div></div>'});
   peopleDue().slice(0,2).forEach(x=>{h+='<div class="alert love"><b>💛 '+(x.last?'Hace '+x.n+' días no compartes '+esc(x.p.action||'tiempo')+' con '+esc(x.p.name):'Aún no registras '+esc(x.p.action||'tiempo')+' con '+esc(x.p.name))+'</b><div class="small">Tu meta: cada '+x.p.every+' días.</div><button class="b2" data-act="pmark" data-id="'+x.p.id+'">✓ Lo hice hoy</button></div>'});
   if(false&&!(db.people||[]).some(p=>/pareja|novia|esposa/i.test(p.name+' '+(p.rel||'')))){const last=db.outing;if(!last||daysBetween(last,d)>=14)h+='<div class="alert"><b>💑 Salida con tu pareja</b><div class="small">Toca (cada 15 días), si las finanzas lo permiten.</div><button class="b2" data-act="outing">Ya la hicimos</button></div>'}
@@ -2289,13 +2285,6 @@ function memberDone(h){
   try{if(navigator.vibrate)navigator.vibrate(30)}catch(e){}
 }
 
-/* ---------- 3A · Avisos en hábitos clave ---------- */
-const KEYH=[{rx:/^levantarme$/i,off:0,t:'⏰ Hora de levantarte',b:'Buenos días. Registra «Levantarme».'},{rx:/^llegar al gimnasio$/i,off:-15,t:'🏋️ Sal para el gimnasio',b:'Para llegar a las '},{rx:/^llegar al trabajo$/i,off:-10,t:'💼 Sal para el trabajo',b:'Para llegar a las '},{rx:/^dormir$/i,off:0,t:'😴 Hora de dormir',b:'Registra «Dormir» y descansa.'}];
-function keySlots(dt){const out=[];habitsFor(dt).forEach(h=>{const k=KEYH.find(x=>x.rx.test(h.name));if(!k||h.kind!=='time')return;const id=hp(h,dt).ideal,at=Math.max(0,toMin(id)+k.off);
-  out.push({id:'key'+h.id,at:pad(Math.floor(at/60))+':'+pad(at%60),win:25,cond:()=>!logOf(h.id),title:k.t,body:k.off?k.b+fmt12(id)+'.':k.b,url:'./#hoy'})});
-  const c=habitsFor(dt).find(h=>h.block==='Cierre laboral'&&h.from);if(c)out.push({id:'keycierre',at:c.from,win:25,cond:()=>!isResolved(c),title:'📋 Empieza tu cierre laboral',body:'Primer paso: '+hName(c)+'.',url:'./#hoy'});
-  return out}
-
 /* ---------- 5A · Tareas que se repiten ---------- */
 const REP_NAMES={daily:'cada día',weekly:'cada semana',monthly:'cada mes',every:'cada N días'};
 const WD1=['D','L','M','X','J','V','S'];
@@ -2337,7 +2326,6 @@ const waterGoal=()=>+db.settings.waterGoal||4;
 const waterN=ds=>+((db.water||{})[ds||today()]||0);
 function bottleSVG(on){return '<svg viewBox="0 0 24 40" class="btl'+(on?' on':'')+'" aria-hidden="true"><rect x="8" y="1" width="8" height="5" rx="1.5" class="cap"/><path d="M7 8h10l2 5v23a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V13z" class="body"/>'+(on?'<path d="M5.4 18h13.2v18a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" class="wat"/>':'')+'</svg>'}
 function waterHTML(){const n=waterN(),g=waterGoal();return '<div class="water"><span class="small"><b>💧 Agua</b> '+n+'/'+g+' tarros</span><div class="btls">'+Array.from({length:g},(_,k)=>'<button data-act="water" data-v="'+(k+1)+'" aria-label="Tarro '+(k+1)+'">'+bottleSVG(k<n)+'</button>').join('')+'</div></div>'}
-function waterSlots(){const g=waterGoal();return [['10:00',1],['13:00',2],['16:00',3],['19:00',g]].map(([at,need])=>({id:'w'+at,at,win:60,cond:()=>waterN()<need,build:()=>({title:'💧 Toma agua',body:'Llevas '+waterN()+' de '+g+' tarros. A esta hora deberías ir en '+need+'.',url:'./#hoy'})}))}
 
 /* ---------- 12A · Metas del año ---------- */
 function projPct(p){const t=db.items.filter(i=>i.project===p.id&&i.status!=='dropped'&&i.status!=='someday'&&!i.projectDaily&&(i.type==='Tarea'||i.type==='Evento'));if(!t.length)return null;return Math.round(t.filter(i=>i.status==='done').length*100/t.length)}
