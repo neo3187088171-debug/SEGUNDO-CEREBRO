@@ -29,7 +29,6 @@ button{font:inherit;cursor:pointer}
 .fc{white-space:nowrap;border:0;border-radius:999px;padding:7px 12px;background:#eef2f8;color:var(--ink)}.fc.on{background:var(--pri);color:#fff}
 .item{border-top:1px solid var(--line);padding:10px 0}.item.done .itx{text-decoration:line-through;opacity:.6}.itx{font-weight:600}
 .acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mini{border-top:1px solid var(--line);padding:8px 0}
-.rstep{padding:6px 0;border-bottom:1px solid var(--line)}.rstep .row{gap:4px;flex-wrap:wrap}.rstep .row{display:flex;align-items:center}.rstep .row select{width:auto!important;flex:1 1 30%;min-width:0;margin:0}.rstep input{margin-bottom:4px}
 .ah{margin-top:12px;font-weight:700;color:var(--pri)}.ah small{color:var(--mut)}
 .hc{border-top:1px solid var(--line);padding:10px 0}.hc.dn{opacity:.78}.hh{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .hl{padding:4px 0;font-size:.95rem}.hl.dn{color:var(--ok)}
@@ -228,7 +227,6 @@ details.sec>summary .sr{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .chev{width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);transition:transform .2s;margin:0 4px 4px}
 details[open]>summary .chev{transform:rotate(-135deg);margin-bottom:-4px}
 details.sec>.sb{padding:0 14px 12px}
-.mgrp .msub{border-top:1px solid var(--line);padding:12px 0 4px}.mgrp .msub:first-child{border-top:0;padding-top:2px}.mhint{margin:0 2px 8px}
 details.sec.bad>summary .st{color:var(--bad)}
 .pjm{font-size:.76rem;font-weight:500;color:var(--mut)}
 details.more>summary,details.grp>summary,details.edw>summary{display:flex;justify-content:space-between;align-items:center;color:var(--pri);font-weight:600;font-size:.86rem;padding:8px 0;list-style:none}
@@ -281,7 +279,7 @@ details.gcd.ok>summary .gcn{background:var(--ok);color:#fff}
 .gcd .gx .small{margin-left:0}
 </style></head><body><div id="fx"></div>
 <header><h1>🧠 Mi segundo cerebro</h1><div class="hb"><button id="srch" aria-label="Buscar">🔍</button><button id="cfg" data-act="go" data-tab="mas" aria-label="Más opciones">⚙️</button></div></header>
-<div id="printArea"></div><div id="toasts"></div><div id="ctip" role="status"></div><div id="view"></div><div id="modal"></div><input type="file" id="restoreInput" hidden><input type="file" id="rutInput" accept=".json,application/json" hidden>
+<div id="printArea"></div><div id="toasts"></div><div id="ctip" role="status"></div><div id="view"></div><div id="modal"></div><input type="file" id="restoreInput" hidden>
 <nav id="nav"><button data-tab="hoy"><span>🏠</span>Hoy</button><button data-tab="habitos"><span>✅</span>Hábitos</button><button id="navmic" class="mid" aria-label="Capturar con voz"><span>🎙️</span></button><button data-tab="org"><span>🗂️</span>Organizar<b id="bd"></b></button><button data-tab="gym"><span>🏋️</span>Gym</button></nav>
 <script>
 'use strict';
@@ -313,126 +311,21 @@ function load(){try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.items)
 let db=load();
 const ui={tab:'hoy',area:'',filter:'activas',pr:{},prMode:false};
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('⚠️ No se pudo guardar: almacenamiento lleno o bloqueado')}syncSoon();if(typeof calSoon==='function')calSoon()}
-/* ---------- Sincronización con Google Drive (sube y baja) ----------
-   El link y la clave se guardan solo en este celular (nunca en el código).
-   Cada celular tiene un id propio (disp) y recuerda la última versión de Drive que vio (rev).
-   Si Drive tiene algo más nuevo de otro celular, la app pregunta antes de pisarlo. */
-const SYNC_KEY='sc_sync';let syncT=0,syncFirst=0,syncBusy=false,driveBusy=false;
+/* ---------- Sincronización con Google Drive ----------
+   El link y la clave se guardan solo en este celular (nunca en el código). */
+const SYNC_KEY='sc_sync';let syncT=0,syncFirst=0,syncBusy=false;
 function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_KEY))||{}}catch(e){return {}}}
 function syncSave(c){try{localStorage.setItem(SYNC_KEY,JSON.stringify(c))}catch(e){}}
-function syncDisp(){const c=syncCfg();if(!c.disp){c.disp='cel-'+uid();syncSave(c)}return c.disp}
-function dbEmpty(d){d=d||db;return !(d.items||[]).length&&!(d.projects||[]).length&&!Object.keys(d.logs||{}).some(k=>Object.keys(d.logs[k]||{}).length)}
-function syncSoon(){const c=syncCfg();if(!c.url||!c.token||c.conf)return;if(!syncFirst)syncFirst=Date.now();clearTimeout(syncT);
+function syncSoon(){const c=syncCfg();if(!c.url||!c.token)return;if(!syncFirst)syncFirst=Date.now();clearTimeout(syncT);
   if(Date.now()-syncFirst>60000){syncNow(false);return}syncT=setTimeout(()=>syncNow(false),5000)}
-function drivePost(body){const c=syncCfg();return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({token:c.token},body))}).then(r=>r.json())}
-const oldScript=j=>!j.ok&&j.error==='copia vacía';
-function syncNow(show,forzar){
+function syncNow(show){
   const c=syncCfg();clearTimeout(syncT);syncT=0;syncFirst=0;
   if(!c.url||!c.token){if(show)toast('Primero pega el link y la clave');return Promise.resolve(false)}
-  if(c.conf&&!forzar){if(show)driveConflict();return Promise.resolve(false)}
-  /* Un celular vacío nunca sube solo: así no borra lo que hay en Drive */
-  if(dbEmpty()&&!forzar){if(show)toast('Este celular está vacío; no subo nada. Usa «Traer de Drive».');return Promise.resolve(false)}
   if(syncBusy){syncSoon();return Promise.resolve(false)}syncBusy=true;
-  return drivePost({backup:backupJSON(),base:c.rev||0,disp:syncDisp(),elementos:db.items.length,forzar:!!forzar})
-    .then(j=>{const k=syncCfg();
-      if(j.ok){k.ok=Date.now();k.err='';k.conf=null;if(j.rev)k.rev=j.rev}
-      else if(j.conflicto||j.protegido){k.conf={rev:j.rev,act:j.actualizado,disp:j.dispositivo,n:j.elementos,prot:!!j.protegido};k.err=''}
-      else k.err=j.error||'error';
-      syncSave(k);
-      if(k.conf){driveConflict()}else if(show)toast(j.ok?'Sincronizado con Drive ✓':'⚠️ '+k.err);
-      return !!j.ok})
+  return fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:c.token,backup:backupJSON()})})
+    .then(r=>r.json()).then(j=>{const k=syncCfg();if(j.ok){k.ok=Date.now();k.err=''}else k.err=j.error||'error';syncSave(k);if(show)toast(j.ok?'Sincronizado con Drive ✓':'⚠️ '+k.err);return !!j.ok})
     .catch(e=>{const k=syncCfg();k.err='sin conexión';syncSave(k);if(show)toast('No se pudo sincronizar. Revisa el link o la conexión.');return false})
-    .finally(()=>{syncBusy=false;if(ui.tab==='mas'&&typeof paint==='function')paint()})}
-/* Mira en Drive si hay algo más nuevo que lo de este celular */
-function driveCheck(){
-  const c=syncCfg();if(!c.url||!c.token||driveBusy)return Promise.resolve(null);driveBusy=true;
-  return drivePost({accion:'estado'}).then(j=>{const k=syncCfg();k.chk=Date.now();
-      if(oldScript(j)){k.v=1;syncSave(k);return j}
-      if(!j.ok){syncSave(k);return j}
-      k.v=j.version||2;
-      if(j.rev>(k.rev||0)&&dbEmpty()){syncSave(k);driveBusy=false;return driveDown(true).then(()=>j)}
-      if(j.rev>(k.rev||0)&&j.dispositivo&&j.dispositivo!==syncDisp())k.conf={rev:j.rev,act:j.actualizado,disp:j.dispositivo,n:j.elementos};
-      syncSave(k);if(k.conf)driveConflict();return j})
-    .catch(()=>null).finally(()=>{driveBusy=false})}
-/* Trae la copia de Drive. auto=true: el celular está vacío y se restaura sin preguntar. */
-let pendingRev=null;
-function driveDown(auto){
-  const c=syncCfg();if(!c.url||!c.token){toast('Primero pega el link y la clave');return Promise.resolve(false)}
-  if(!auto)toast('Trayendo tu copia de Drive…');
-  return drivePost({accion:'bajar'}).then(j=>{
-      if(oldScript(j)){const k=syncCfg();k.v=1;syncSave(k);toast('⚠️ Falta publicar la versión nueva del script en Drive (ver Más).');return false}
-      if(!j.ok){toast('⚠️ '+(j.error||'No pude traer la copia'));return false}
-      if(!j.backup){toast('Drive todavía no tiene copia. Subo la de este celular.');const k=syncCfg();k.conf=null;syncSave(k);syncNow(true);return false}
-      const d=parseBackup(j.backup);
-      if(auto&&dbEmpty()){applyRestore(d,j.rev);celebrate('ok','Recuperé todo desde Drive ✓',d.items.length+' elementos, '+d.projects.length+' proyectos y '+Object.keys(d.logs).length+' días de registros.');return true}
-      pendingRestore=d;pendingRev=j.rev||0;
-      openModal('<b>☁️ Traer copia de Drive</b><div class="small">Guardada '+(j.actualizado?new Date(j.actualizado).toLocaleString('es-CO'):'')+'</div><div class="kts">'+tile('Elementos',d.items.length,'tareas, notas, capturas')+tile('Proyectos',d.projects.length,'')+tile('Días',Object.keys(d.logs).length,'con registros')+'</div><div class="note">Esto reemplaza lo que tiene ahora este celular por lo de Drive.</div><div class="row"><button class="b ok" data-act="restoreGo">Sí, traer</button><button class="b2" data-act="closem">Cancelar</button></div>');
-      return true})
-    .catch(e=>{toast('No pude traer la copia: '+(e&&e.message||'sin conexión'));return false})}
-function applyRestore(d,rev){
-  const b=blank();db=Object.assign(b,d);db.settings=Object.assign(blank().settings,d.settings||{});migrate();
-  if(rev!=null){const k=syncCfg();k.rev=rev;k.conf=null;k.ok=Date.now();k.err='';syncSave(k)}
-  commit()}
-function driveConflict(){
-  const c=syncCfg(),f=c.conf;if(!f||document.querySelector('#modal.open'))return;
-  const cuando=f.act?new Date(f.act).toLocaleString('es-CO'):'';
-  openModal('<b>☁️ '+(f.prot?'Drive tiene muchos más datos':'Hay datos más nuevos en Drive')+'</b><div class="small">'
-    +(f.prot?'En Drive hay '+f.n+' elementos y en este celular solo '+db.items.length+'. No subí nada para no borrar lo de Drive.':'Se guardaron desde otro celular'+(cuando?' el '+cuando.replace(/\.$/,''):'')+'. No subí nada para no pisarlos.')
-    +'</div><div class="row"><button class="b ok" data-act="drdown">Traer los de Drive</button><button class="b3" data-act="drkeep">Quedarme con los de este celular</button></div><button class="b2" data-act="closem">Decidir después</button>')}
-/* Cada cierto tiempo: mira Drive, limpia avisos viejos y archiva meses viejos */
-function driveTick(){
-  pruneFired();
-  const c=syncCfg();if(!c.url||!c.token)return;
-  if(c.chk&&Date.now()-c.chk<9*60000&&!c.conf)return archiveRun();
-  driveCheck().then(()=>archiveRun())}
-function pruneFired(){const lim=addDays(today(),-3);let n=0;Object.keys(db.fired||{}).forEach(k=>{if(k.slice(0,10)<lim){delete db.fired[k];n++}});if(n)persist()}
-
-/* ---------- Archivo de meses viejos ----------
-   Los meses que ya pasaron hace más de 210 días salen del celular y quedan en Drive
-   (hoja archivo-AAAA-MM). Se guardan más de 200 días para no cortar las rachas, y el
-   puntaje (XP) de lo archivado se conserva en db.xpArch para que el nivel no baje. */
-const ARCH_DIAS=210,ARCH_MAPS=['logs','grpLog','gymLog','water','reviews','diary','minDays'];
-let archBusy=false;
-function itemDay(i){const ts=i.doneAt||i.droppedAt||i.confirmedAt||i.created;return ts?dstr(new Date(ts)):''}
-function archMonths(){
-  const lim=addDays(today(),-ARCH_DIAS).slice(0,7),ms=new Set(),A=db.archivo||{};
-  ARCH_MAPS.forEach(k=>Object.keys(db[k]||{}).forEach(d=>{if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&d.slice(0,7)<lim)ms.add(d.slice(0,7))}));
-  db.items.forEach(i=>{if(i.status==='done'||i.status==='dropped'){const d=itemDay(i);if(d&&d.slice(0,7)<lim)ms.add(d.slice(0,7))}});
-  return [...ms].filter(m=>!(A[m]&&A[m].vuelta&&Date.now()-A[m].vuelta<30*DAYMS)).sort()}
-function archPack(m){
-  const mapas={};ARCH_MAPS.forEach(k=>{const o={};Object.keys(db[k]||{}).forEach(d=>{if(d.slice(0,7)===m)o[d]=db[k][d]});if(Object.keys(o).length)mapas[k]=o});
-  const items=db.items.filter(i=>(i.status==='done'||i.status==='dropped')&&itemDay(i).slice(0,7)===m);
-  return {mapas,items}}
-function xpRaw(){XP=null;const x=xpCalc()-(db.xpArch||0);XP=null;return x}
-function archiveRun(force){
-  const c=syncCfg();if(archBusy||!c.url||!c.token||c.conf||(c.v||2)<2)return Promise.resolve(0);
-  if(!force&&c.arch&&Date.now()-c.arch<20*36e5)return Promise.resolve(0);
-  const ms=archMonths().slice(0,3);const k0=syncCfg();k0.arch=Date.now();syncSave(k0);
-  if(!ms.length)return Promise.resolve(0);
-  archBusy=true;let done=0;
-  return ms.reduce((p,m)=>p.then(()=>{const pk=archPack(m);
-      return drivePost({accion:'archivar',mes:m,datos:pk}).then(j=>{
-        if(!j.ok){if(oldScript(j)){const k=syncCfg();k.v=1;syncSave(k)}throw new Error(j.error||'error')}
-        const x0=xpRaw();
-        Object.keys(pk.mapas).forEach(k=>Object.keys(pk.mapas[k]).forEach(d=>{delete db[k][d]}));
-        const ids=new Set(pk.items.map(i=>i.id));db.items=db.items.filter(i=>!ids.has(i.id));
-        const dx=Math.max(0,x0-xpRaw());db.xpArch=(db.xpArch||0)+dx;
-        db.archivo=db.archivo||{};const a=db.archivo[m]||{};
-        db.archivo[m]={at:Date.now(),dias:Object.keys(pk.mapas.logs||{}).length+(a.vuelta?0:(a.dias||0)),items:pk.items.length+(a.vuelta?0:(a.items||0)),xp:(a.vuelta?0:(a.xp||0))+dx};
-        done++})}),Promise.resolve())
-    .then(()=>{if(done){commit();toast('📦 '+done+(done>1?' meses viejos archivados':' mes viejo archivado')+' en Drive')}return done})
-    .catch(()=>{if(done)commit();return done}).finally(()=>{archBusy=false})}
-/* Trae de vuelta un mes archivado (queda 30 días en el celular y luego se archiva otra vez) */
-function archBack(m){
-  toast('Trayendo '+m+' de Drive…');
-  return drivePost({accion:'archivo',mes:m}).then(j=>{
-    if(!j.ok){toast('⚠️ '+(j.error||'No pude traer el mes'));return}
-    const d=j.datos||{},mp=d.mapas||{};
-    Object.keys(mp).forEach(k=>{db[k]=db[k]||{};Object.keys(mp[k]).forEach(x=>{if(db[k][x]==null)db[k][x]=mp[k][x]})});
-    const have=new Set(db.items.map(i=>i.id));(d.items||[]).forEach(i=>{if(i&&i.id&&!have.has(i.id))db.items.push(i)});
-    const a=(db.archivo||{})[m]||{};db.xpArch=Math.max(0,(db.xpArch||0)-(a.xp||0));
-    db.archivo[m]=Object.assign({},a,{vuelta:Date.now(),xp:0});commit();toast(MONTHS[+m.slice(5)-1]+' '+m.slice(0,4)+' está de vuelta por 30 días ✓')})
-    .catch(()=>toast('No pude traer el mes. Revisa la conexión.'))}
+    .finally(()=>{syncBusy=false})}
 /* ---------- Cambios de Claude ----------
    Trae ./cambios.json, muestra una vista previa y lo fusiona por id sin pisar lo que ya cambiaste. */
 const PATCH_KEY='sc_prepatch';
@@ -471,22 +364,13 @@ function patchUndo(){
   let o=null;try{o=JSON.parse(localStorage.getItem(PATCH_KEY))}catch(e){}
   if(!o||!o.items){toast('No hay nada que deshacer');return}
   if(!confirm('Vuelve todo a como estaba antes de aplicar los cambios de Claude. Lo que hayas registrado después se pierde. ¿Seguir?'))return;
-  db=o;loadRutina();try{localStorage.removeItem(PATCH_KEY)}catch(e){}ui.patch=null;commit();toast('Cambios deshechos')}
+  db=o;try{localStorage.removeItem(PATCH_KEY)}catch(e){}ui.patch=null;commit();toast('Cambios deshechos')}
 
-function syncCard(){const c=syncCfg(),on=!!(c.url&&c.token),A=db.archivo||{},am=Object.keys(A).sort();
-  let st='';
-  if(on){
-    if(c.conf)st='<div class="badge bad">⚠️ '+(c.conf.prot?'Drive tiene muchos más datos que este celular':'Hay datos más nuevos en Drive desde otro celular')+'. No se sube nada hasta que decidas.</div><div class="row"><button class="b ok" data-act="drdown">Traer los de Drive</button><button class="b3" data-act="drkeep">Quedarme con los de este celular</button></div>';
-    else if(c.v===1)st='<div class="badge bad">⚠️ El script de Drive es la versión vieja: sube pero no baja ni archiva. Publica la versión nueva (instrucciones en drive/LEEME.md del repositorio).</div>';
-    st+='<div class="small">Activa · última subida: '+(c.ok?new Date(c.ok).toLocaleString('es-CO'):'aún no')+(c.err?' · ⚠️ '+esc(c.err):'')+'</div>';
-  }else st='<div class="small">Pega el link y la clave del buzón en Drive. Se guardan solo en este celular.</div><div class="note">¿Cambiaste de celular? Pega aquí el mismo link y la misma clave: la app trae todo sola.</div>';
-  return '<section class="card"><b>☁️ Sincronizar con Google Drive</b>'+st
+function syncCard(){const c=syncCfg(),on=!!(c.url&&c.token);
+  return '<section class="card"><b>☁️ Sincronizar con Google Drive</b><div class="small">'+(on?'Activa · última vez: '+(c.ok?new Date(c.ok).toLocaleString('es-CO'):'aún no')+(c.err?' · ⚠️ '+esc(c.err):''):'Pega el link y la clave del buzón en Drive. Se guardan solo en este celular.')+'</div>'
    +'<input id="syurl" placeholder="Link del Apps Script (termina en /exec)" value="'+esc(c.url||'')+'"><input id="sytk" type="password" placeholder="Clave" value="'+esc(c.token||'')+'">'
-   +'<button class="b" data-act="sysave">Guardar y sincronizar</button>'+(on?' <button class="b2" data-act="synow">Subir ahora</button> <button class="b2" data-act="drdown">Traer de Drive</button>':'')
-   +(on?'<div class="small" style="margin-top:8px"><b>📦 Meses archivados</b> · los meses de hace más de '+ARCH_DIAS+' días se guardan en Drive y salen del celular para no llenarlo. Tus rachas y tu nivel no cambian.</div>'
-     +(am.length?am.map(m=>'<div class="rr"><span>'+MONTHS[+m.slice(5)-1]+' '+m.slice(0,4)+'<br><small>'+(A[m].vuelta?'De vuelta en el celular':(A[m].dias||0)+(A[m].dias===1?' día':' días')+' · '+(A[m].items||0)+(A[m].items===1?' tarea cerrada':' tareas cerradas'))+'</small></span>'+(A[m].vuelta?'':'<button class="b3 mini" data-act="arback" data-m="'+m+'">Traer de vuelta</button>')+'</div>').join(''):'<div class="small">Aún no hay meses archivados.</div>'):'')
-   +'</section>'}
-function commit(){rutinaSync();FQ={};CYC={};HF={};STK={};AH=null;XP=null;persist();if(typeof paint==='function')paint();if(typeof scheduleAch==='function')scheduleAch()}
+   +'<button class="b" data-act="sysave">Guardar y sincronizar</button>'+(on?' <button class="b2" data-act="synow">Sincronizar ahora</button>':'')+'</section>'}
+function commit(){FQ={};CYC={};HF={};STK={};AH=null;XP=null;persist();if(typeof paint==='function')paint();if(typeof scheduleAch==='function')scheduleAch()}
 
 /* ---------- Analizador de capturas ---------- */
 const MES={enero:0,febrero:1,marzo:2,abril:3,mayo:4,junio:5,julio:6,agosto:7,septiembre:8,setiembre:8,octubre:9,noviembre:10,diciembre:11};
@@ -571,38 +455,271 @@ function analyze(text){
   return {type,areas,date:date||'',time:time||'',project:tmp.project,priority:pi.label,reasons:pi.reasons};
 }
 
-/* ---------- Hábitos y rutina ----------
-   Tu rutina (pasos, horarios, grupos y ciclo de crecimiento) NO está en el código:
-   se guarda solo en este celular (db.rutina), se edita desde la app y se puede
-   exportar o importar como archivo desde Más → «Mi rutina». */
+/* ---------- Hábitos ---------- */
+const T=(a,b)=>[a,b];
+const H=[
+{id:'wake',name:'Levantarme',kind:'time',block:'Mañana',dt:['wd'],t:{wd:T('05:38','05:55')}},
+{id:'banom',name:'Bañarme — mañana',kind:'timer',min:5,block:'Mañana',dt:['wd']},
+{id:'cepim',name:'Cepillarme — mañana',kind:'timer',min:3,block:'Mañana',dt:['wd']},
+{id:'cambm',name:'Cambiarme',kind:'timer',min:5,block:'Mañana',dt:['wd']},
+{id:'cremades',name:'Aplicarme crema y desodorante',kind:'timer',min:2,block:'Mañana',dt:['wd']},
+{id:'cosas',name:'Ponerme mis cosas: reloj y demás',kind:'timer',min:2,block:'Mañana',dt:['wd']},
+{id:'supl',name:'Tomar suplementos',kind:'timer',min:3,block:'Mañana',dt:['wd']},
+{id:'medit',name:'Meditación',kind:'timer',min:2,block:'Mañana',dt:['wd']},
+{id:'podcast',name:'Activar podcast',kind:'check',block:'Mañana',dt:['wd']},
+{id:'lagart',name:'Hacer 15 lagartijas',kind:'timer',min:3,block:'Mañana',dt:['wd']},
+{id:'venus',name:'Abrirle la puerta a Venus',kind:'timer',min:1,block:'Mañana',dt:['wd']},
+{id:'maletinm',name:'Organizar el maletín',kind:'timer',min:3,block:'Mañana',dt:['wd']},
+{id:'motam',name:'Sacar la moto',kind:'timer',min:3,block:'Mañana',dt:['wd']},
+{id:'ircar',name:'Ir por el carro',kind:'timer',min:10,block:'Mañana',dt:['wd']},
+{id:'carm',name:'Guardar el carro',kind:'check',block:'Mañana',dt:['wd']},
+{id:'orgsal',name:'Organizar y salir',kind:'timer',min:3,block:'Mañana',dt:['wd']},
+{id:'recgym',name:'Recorrido casa → GYM',kind:'timer',min:10,block:'Mañana',dt:['wd']},
+{id:'gym',name:'Llegar al gimnasio',kind:'time',block:'Gimnasio',dt:['wd'],t:{wd:T('06:30','06:45')}},
+{id:'orgcosas',name:'Organizar mis cosas',kind:'timer',min:3,block:'Gimnasio',dt:['wd']},
+{id:'gymstart',name:'Inicio GYM',kind:'check',block:'Gimnasio',dt:['wd']},
+{id:'agua',name:'Llenar agua',kind:'timer',min:2,block:'Gimnasio',dt:['wd']},
+{id:'cardio',name:'Trotar y correr',kind:'timer',min:5,block:'Gimnasio',dt:['wd']},
+{id:'comp1',name:'Compuesto 1',kind:'timer',min:15,block:'Gimnasio',dt:['wd']},
+{id:'comp2',name:'Compuesto 2',kind:'timer',min:15,block:'Gimnasio',dt:['wd']},
+{id:'comp3',name:'Compuesto 3',kind:'timer',min:15,block:'Gimnasio',dt:['wd']},
+{id:'gymend',name:'Fin GYM',kind:'check',block:'Gimnasio',dt:['wd']},
+{id:'cambgym',name:'Cambiarme — después del GYM',kind:'timer',min:3,block:'Gimnasio',dt:['wd']},
+{id:'banogym',name:'Bañarme — GYM',kind:'timer',min:5,block:'Gimnasio',dt:['wd']},
+{id:'cambban',name:'Cambiarme — después de bañarme',kind:'timer',min:5,block:'Gimnasio',dt:['wd']},
+{id:'aplicgym',name:'Aplicarme mis cosas y ponerme todo',kind:'timer',min:3,block:'Gimnasio',dt:['wd']},
+{id:'salirgym',name:'Salir del GYM',kind:'check',block:'Gimnasio',dt:['wd']},
+{id:'rectrab',name:'Recorrido GYM → trabajo',kind:'timer',min:5,block:'Trabajo',dt:['wd']},
+{id:'workin',name:'Llegar al trabajo',kind:'time',block:'Trabajo',dt:['wd'],t:{wd:T('07:50','08:00')}},
+{id:'estruct',name:'Estructurar y organizar computador, maletines, tarro de agua y loción',kind:'timer',min:5,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'top3',name:'Organizar mis 3 tareas principales',kind:'timer',min:5,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'orgesp',name:'Organizar mi espacio para empezar a trabajar',kind:'timer',min:5,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'saludar',name:'Saludar a todos',kind:'timer',min:10,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'top3work',name:'Tareas principales – 30 minutos',kind:'timer',min:30,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'depcap',name:'Depuración de capturas sin organizar',kind:'timer',min:60,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'desay',name:'Desayuno',kind:'timer',min:25,block:'Trabajo',dt:['wd'],afterWork:true,from:'09:00'},
+{id:'cepid',name:'Cepillarme después del desayuno',kind:'timer',min:5,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'crecimiento',name:'Actividad de crecimiento del día',kind:'check',block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'depatr',name:'Depuración de tareas atrasadas',kind:'timer',min:60,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'almuerzo',name:'Almuerzo',kind:'timer',min:60,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'ceploc',name:'Cepillado y loción',kind:'timer',min:5,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'realtareas',name:'Realización de tareas del día de hoy',kind:'timer',min:60,block:'Trabajo',dt:['wd'],afterWork:true},
+{id:'correo',name:'Envío de correo de cómo vamos',kind:'timer',min:30,block:'Trabajo',dt:['wd'],afterWork:true,fridayOnly:true},
+{id:'prepar',name:'Preparación de la actividad de crecimiento del día siguiente',kind:'timer',min:10,block:'Cierre laboral',dt:['wd']},
+{id:'formadores',name:'Formadores 1 y 2',kind:'timer',min:10,block:'Cierre laboral',dt:['wd']},
+{id:'ocup',name:'Ocupación diaria',kind:'timer',min:5,block:'Cierre laboral',dt:['wd']},
+{id:'asist',name:'Llenar asistencias de los agentes',kind:'timer',min:10,block:'Cierre laboral',dt:['wd']},
+{id:'bat',name:'Depuración del BAT',kind:'timer',min:5,block:'Cierre laboral',dt:['wd']},
+{id:'correos',name:'Revisión de correos',kind:'timer',min:5,block:'Cierre laboral',dt:['wd']},
+{id:'fintrab',name:'Fin trabajo',kind:'check',block:'Cierre laboral',dt:['wd']},
+{id:'recasa',name:'Inicio recorrido casa',kind:'timer',min:30,block:'Cierre laboral',dt:['wd']},
+{id:'homewd',name:'Llegar a casa',kind:'time',block:'Noche',dt:['wd'],t:{wd:T('18:00','18:15')}},
+{id:'colgar',name:'Colgar ropa mojada del GYM',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true},
+{id:'cambcasa',name:'Cambiarme al llegar a casa',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true},
+{id:'banoc',name:'Bañarme con estropajo',kind:'timer',min:15,block:'Noche',dt:['wd'],night:true},
+{id:'cepin',name:'Cepillarme',kind:'timer',min:3,block:'Noche',dt:['wd'],night:true},
+{id:'ropac',name:'Cambiarme cómodo',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true},
+{id:'escoger',name:'Escoger la ropa del día',kind:'timer',min:3,block:'Noche',dt:['wd'],night:true},
+{id:'planchar',name:'Planchar la ropa',kind:'timer',min:10,block:'Noche',dt:['wd'],night:true},
+{id:'zapatos',name:'Organizar los zapatos',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true},
+{id:'maletines',name:'Organizar los maletines',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true},
+{id:'gymropa',name:'Organizar la ropa del gimnasio',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true},
+{id:'peluq',name:'Peluquería / arreglo personal',kind:'timer',min:10,block:'Noche',dt:['wd'],night:true},
+{id:'uñas',name:'Cortar uñas',kind:'timer',min:5,block:'Noche',dt:['wd'],night:true,every:7},
+{id:'fin',name:'Finanzas: revisar en tu otra app',kind:'check',block:'Noche',dt:['wd'],night:true},
+{id:'car',name:'Guardar el carro',kind:'timer',min:10,block:'Noche',dt:['wd'],night:true,friQ:true},
+{id:'comer',name:'Comer algo',kind:'timer',min:30,block:'Noche',dt:['wd'],night:true},
+{id:'podcastn',name:'Podcast',kind:'timer',min:15,block:'Noche',dt:['wd'],night:true},
+{id:'familia',name:'Tiempo familia',kind:'check',block:'Noche',dt:['wd'],night:true},
+{id:'cepi',name:'Cepillado',kind:'check',block:'Noche',dt:['wd'],night:true},
+{id:'diary',name:'Cierre del día',kind:'check',block:'Noche',dt:['wd'],night:true},
+{id:'sleep',name:'Dormir',kind:'time',block:'Noche',dt:['wd'],t:{wd:T('23:15','23:30')},night:true},
+{id:'swake',name:'Levantarme',kind:'time',block:'Mañana',dt:['satW'],t:{satW:T('06:18','06:25')}},
+{id:'sbanom',name:'Bañarme — mañana',kind:'timer',min:5,block:'Mañana',dt:['satW']},
+{id:'scepim',name:'Cepillarme — mañana',kind:'timer',min:3,block:'Mañana',dt:['satW']},
+{id:'scambm',name:'Cambiarme',kind:'timer',min:5,block:'Mañana',dt:['satW']},
+{id:'scremades',name:'Aplicarme crema y desodorante',kind:'timer',min:2,block:'Mañana',dt:['satW']},
+{id:'scosas',name:'Ponerme mis cosas: reloj y demás',kind:'timer',min:2,block:'Mañana',dt:['satW']},
+{id:'ssupl',name:'Tomar suplementos',kind:'timer',min:3,block:'Mañana',dt:['satW']},
+{id:'smedit',name:'Meditación',kind:'timer',min:2,block:'Mañana',dt:['satW']},
+{id:'spodcast',name:'Activar podcast',kind:'check',block:'Mañana',dt:['satW']},
+{id:'slagart',name:'Hacer 15 lagartijas',kind:'timer',min:3,block:'Mañana',dt:['satW']},
+{id:'svenus',name:'Abrirle la puerta a Venus',kind:'timer',min:1,block:'Mañana',dt:['satW']},
+{id:'smaletinm',name:'Organizar el maletín',kind:'timer',min:3,block:'Mañana',dt:['satW']},
+{id:'smotam',name:'Sacar la moto',kind:'timer',min:3,block:'Mañana',dt:['satW']},
+{id:'sircar',name:'Ir por el carro',kind:'timer',min:10,block:'Mañana',dt:['satW']},
+{id:'scarm',name:'Guardar el carro',kind:'check',block:'Mañana',dt:['satW']},
+{id:'sorgsal',name:'Organizar y salir',kind:'timer',min:3,block:'Mañana',dt:['satW']},
+{id:'srecgym',name:'Recorrido casa → GYM',kind:'timer',min:10,block:'Mañana',dt:['satW']},
+{id:'sgym',name:'Llegar al gimnasio',kind:'time',block:'Gimnasio',dt:['satW'],t:{satW:T('07:10','07:30')}},
+{id:'sorgcosas',name:'Organizar mis cosas',kind:'timer',min:3,block:'Gimnasio',dt:['satW']},
+{id:'sgymstart',name:'Inicio GYM',kind:'check',block:'Gimnasio',dt:['satW']},
+{id:'sagua',name:'Llenar agua',kind:'timer',min:2,block:'Gimnasio',dt:['satW']},
+{id:'scardio',name:'Trotar y correr',kind:'timer',min:5,block:'Gimnasio',dt:['satW']},
+{id:'scomp1',name:'Compuesto 1',kind:'timer',min:15,block:'Gimnasio',dt:['satW']},
+{id:'scomp2',name:'Compuesto 2',kind:'timer',min:15,block:'Gimnasio',dt:['satW']},
+{id:'scomp3',name:'Compuesto 3',kind:'timer',min:15,block:'Gimnasio',dt:['satW']},
+{id:'sgymend',name:'Fin GYM',kind:'check',block:'Gimnasio',dt:['satW']},
+{id:'scambgym',name:'Cambiarme — después del GYM',kind:'timer',min:3,block:'Gimnasio',dt:['satW']},
+{id:'sbanogym',name:'Bañarme — GYM',kind:'timer',min:5,block:'Gimnasio',dt:['satW']},
+{id:'scambban',name:'Cambiarme — después de bañarme',kind:'timer',min:5,block:'Gimnasio',dt:['satW']},
+{id:'saplicgym',name:'Aplicarme mis cosas y ponerme todo',kind:'timer',min:3,block:'Gimnasio',dt:['satW']},
+{id:'ssalirgym',name:'Salir del GYM',kind:'check',block:'Gimnasio',dt:['satW']},
+{id:'srectrab',name:'Recorrido GYM → trabajo',kind:'timer',min:5,block:'Trabajo',dt:['satW']},
+{id:'sworkin',name:'Llegar al trabajo',kind:'time',block:'Trabajo',dt:['satW'],t:{satW:T('08:30','08:45')}},
+{id:'sestruct',name:'Estructurar y organizar computador, maletines, tarro de agua y loción',kind:'timer',min:5,block:'Trabajo',dt:['satW']},
+{id:'stop3',name:'Organizar mis 3 tareas principales',kind:'timer',min:5,block:'Trabajo',dt:['satW']},
+{id:'sorgesp',name:'Organizar mi espacio para empezar a trabajar',kind:'timer',min:5,block:'Trabajo',dt:['satW']},
+{id:'ssaludar',name:'Saludar a todos',kind:'timer',min:10,block:'Trabajo',dt:['satW']},
+{id:'sformadores',name:'Formadores 1 y 2',kind:'timer',min:10,block:'Cierre laboral',dt:['satW']},
+{id:'socup',name:'Ocupación diaria',kind:'timer',min:5,block:'Cierre laboral',dt:['satW']},
+{id:'sasist',name:'Llenar asistencias de los agentes',kind:'timer',min:10,block:'Cierre laboral',dt:['satW']},
+{id:'sbat',name:'Depuración del BAT',kind:'timer',min:5,block:'Cierre laboral',dt:['satW']},
+{id:'scorreos',name:'Revisión de correos',kind:'timer',min:5,block:'Cierre laboral',dt:['satW']},
+{id:'sfintrab',name:'Fin trabajo',kind:'check',block:'Cierre laboral',dt:['satW']},
+{id:'ssalir',name:'Salir del trabajo',kind:'check',block:'Cierre laboral',dt:['satW']},
+{id:'sreccasa',name:'Recorrido trabajo → casa',kind:'timer',min:30,block:'Cierre laboral',dt:['satW']},
+{id:'shome',name:'Llegar a casa',kind:'time',block:'Noche',dt:['satW'],t:{satW:T('12:50','13:00')}},
+{id:'scolgar',name:'Colgar ropa mojada del GYM',kind:'timer',min:5,block:'Noche',dt:['satW']},
+{id:'scambcasa',name:'Cambiarme al llegar a casa',kind:'timer',min:5,block:'Noche',dt:['satW']},
+{id:'sropac',name:'Cambiarme cómodo',kind:'timer',min:5,block:'Noche',dt:['satW']},
+{id:'sfin',name:'Finanzas: revisar en tu otra app',kind:'check',block:'Noche',dt:['satW']},
+{id:'scomer',name:'Comer algo',kind:'timer',min:30,block:'Noche',dt:['satW']},
+{id:'smoto',name:'Mantenimiento de la moto',kind:'timer',min:60,block:'Noche',dt:['satW']},
+{id:'scarro',name:'Mantenimiento del carro',kind:'timer',min:60,block:'Noche',dt:['satW']},
+{id:'speluq',name:'Ir a la peluquería',kind:'timer',min:60,block:'Noche',dt:['satW']},
+{id:'spodcastn',name:'Podcast',kind:'timer',min:15,block:'Noche',dt:['satW']},
+{id:'sfamilia',name:'Tiempo familia',kind:'check',block:'Noche',dt:['satW']},
+{id:'scepi',name:'Cepillado',kind:'check',block:'Noche',dt:['satW']},
+{id:'sdiary',name:'Cierre del día',kind:'check',block:'Noche',dt:['satW']},
+{id:'ssleep',name:'Dormir',kind:'time',block:'Noche',dt:['satW'],t:{satW:T('23:15','23:30')}},
+{id:'fwake',name:'Levantarme',kind:'time',block:'Mañana',dt:['satF'],t:{satF:T('07:00','07:15')}},
+{id:'fbanom',name:'Bañarme — mañana',kind:'timer',min:5,block:'Mañana',dt:['satF']},
+{id:'fcepim',name:'Cepillarme — mañana',kind:'timer',min:3,block:'Mañana',dt:['satF']},
+{id:'fcambm',name:'Cambiarme',kind:'timer',min:5,block:'Mañana',dt:['satF']},
+{id:'fcremades',name:'Aplicarme crema y desodorante',kind:'timer',min:2,block:'Mañana',dt:['satF']},
+{id:'fcosas',name:'Ponerme mis cosas: reloj y demás',kind:'timer',min:2,block:'Mañana',dt:['satF']},
+{id:'fsupl',name:'Tomar suplementos',kind:'timer',min:3,block:'Mañana',dt:['satF']},
+{id:'fmedit',name:'Meditación',kind:'timer',min:2,block:'Mañana',dt:['satF']},
+{id:'fpodcast',name:'Activar podcast',kind:'check',block:'Mañana',dt:['satF']},
+{id:'flagart',name:'Hacer 15 lagartijas',kind:'timer',min:3,block:'Mañana',dt:['satF']},
+{id:'fvenus',name:'Abrirle la puerta a Venus',kind:'timer',min:1,block:'Mañana',dt:['satF']},
+{id:'fmaletinm',name:'Organizar el maletín',kind:'timer',min:3,block:'Mañana',dt:['satF']},
+{id:'fmotam',name:'Sacar la moto',kind:'timer',min:3,block:'Mañana',dt:['satF']},
+{id:'fircar',name:'Ir por el carro',kind:'timer',min:10,block:'Mañana',dt:['satF']},
+{id:'fcarm',name:'Guardar el carro',kind:'check',block:'Mañana',dt:['satF']},
+{id:'forgsal',name:'Organizar y salir',kind:'timer',min:3,block:'Mañana',dt:['satF']},
+{id:'frecgym',name:'Recorrido casa → GYM',kind:'timer',min:10,block:'Mañana',dt:['satF']},
+{id:'fgym',name:'Llegar al gimnasio',kind:'time',block:'Gimnasio',dt:['satF'],t:{satF:T('07:52','08:15')}},
+{id:'forgcosas',name:'Organizar mis cosas',kind:'timer',min:3,block:'Gimnasio',dt:['satF']},
+{id:'fgymstart',name:'Inicio GYM',kind:'check',block:'Gimnasio',dt:['satF']},
+{id:'fagua',name:'Llenar agua',kind:'timer',min:2,block:'Gimnasio',dt:['satF']},
+{id:'fcardio',name:'Trotar y correr',kind:'timer',min:5,block:'Gimnasio',dt:['satF']},
+{id:'fcomp1',name:'Compuesto 1',kind:'timer',min:15,block:'Gimnasio',dt:['satF']},
+{id:'fcomp2',name:'Compuesto 2',kind:'timer',min:15,block:'Gimnasio',dt:['satF']},
+{id:'fcomp3',name:'Compuesto 3',kind:'timer',min:15,block:'Gimnasio',dt:['satF']},
+{id:'fcomp4',name:'Compuesto 4',kind:'timer',min:15,block:'Gimnasio',dt:['satF']},
+{id:'fcomp5',name:'Compuesto 5',kind:'timer',min:15,block:'Gimnasio',dt:['satF']},
+{id:'fcomp6',name:'Compuesto 6',kind:'timer',min:15,block:'Gimnasio',dt:['satF']},
+{id:'fgymend',name:'Fin GYM',kind:'check',block:'Gimnasio',dt:['satF']},
+{id:'fcambgym',name:'Cambiarme — después del GYM',kind:'timer',min:3,block:'Gimnasio',dt:['satF']},
+{id:'fbanogym',name:'Bañarme — GYM',kind:'timer',min:5,block:'Gimnasio',dt:['satF']},
+{id:'fcambban',name:'Cambiarme — después de bañarme',kind:'timer',min:5,block:'Gimnasio',dt:['satF']},
+{id:'faplicgym',name:'Aplicarme mis cosas y ponerme todo',kind:'timer',min:3,block:'Gimnasio',dt:['satF']},
+{id:'fsalirgym',name:'Salir del GYM',kind:'check',block:'Gimnasio',dt:['satF']},
+{id:'freccasa',name:'Recorrido GYM → casa',kind:'timer',min:10,block:'Gimnasio',dt:['satF']},
+{id:'fhome',name:'Llegar a casa',kind:'time',block:'Noche',dt:['satF'],t:{satF:T('09:58','10:30')}},
+{id:'fcolgar',name:'Colgar ropa mojada del GYM',kind:'timer',min:5,block:'Noche',dt:['satF']},
+{id:'fropac',name:'Cambiarme cómodo',kind:'timer',min:5,block:'Noche',dt:['satF']},
+{id:'fcomer',name:'Comer algo',kind:'timer',min:30,block:'Noche',dt:['satF']},
+{id:'fmoto',name:'Mantenimiento de la moto',kind:'timer',min:60,block:'Noche',dt:['satF']},
+{id:'fcarro',name:'Mantenimiento del carro',kind:'timer',min:60,block:'Noche',dt:['satF']},
+{id:'fcepi',name:'Cepillado',kind:'timer',min:3,block:'Noche',dt:['satF']},
+{id:'falmuerzo',name:'Almuerzo',kind:'timer',min:60,block:'Noche',dt:['satF']},
+{id:'fpodcastn',name:'Podcast',kind:'timer',min:15,block:'Noche',dt:['satF']},
+{id:'ffin',name:'Finanzas: revisar en tu otra app',kind:'check',block:'Noche',dt:['satF']},
+{id:'fproyectos',name:'Revisión de proyectos',kind:'timer',min:60,block:'Noche',dt:['satF']},
+{id:'ffamilia',name:'Tiempo familia',kind:'check',block:'Noche',dt:['satF']},
+{id:'fcepi2',name:'Cepillado final',kind:'check',block:'Noche',dt:['satF']},
+{id:'fdiary',name:'Cierre del día',kind:'check',block:'Noche',dt:['satF']},
+{id:'fsleep',name:'Dormir',kind:'time',block:'Noche',dt:['satF'],t:{satF:T('23:15','23:30')}},
+{id:'uwake',name:'Levantarme',kind:'time',block:'Mañana',dt:['sun'],t:{sun:T('07:00','07:15')}},
+{id:'ubanom',name:'Bañarme — mañana',kind:'timer',min:5,block:'Mañana',dt:['sun']},
+{id:'ucepim',name:'Cepillarme — mañana',kind:'timer',min:3,block:'Mañana',dt:['sun']},
+{id:'ucambm',name:'Cambiarme',kind:'timer',min:5,block:'Mañana',dt:['sun']},
+{id:'ucremades',name:'Aplicarme crema y desodorante',kind:'timer',min:2,block:'Mañana',dt:['sun']},
+{id:'ucosas',name:'Ponerme mis cosas: reloj y demás',kind:'timer',min:2,block:'Mañana',dt:['sun']},
+{id:'usupl',name:'Tomar suplementos',kind:'timer',min:3,block:'Mañana',dt:['sun']},
+{id:'umedit',name:'Meditación',kind:'timer',min:2,block:'Mañana',dt:['sun']},
+{id:'upodcast',name:'Activar podcast',kind:'check',block:'Mañana',dt:['sun']},
+{id:'ulagart',name:'Hacer 15 lagartijas',kind:'timer',min:3,block:'Mañana',dt:['sun']},
+{id:'uvenus',name:'Abrirle la puerta a Venus',kind:'timer',min:1,block:'Mañana',dt:['sun']},
+{id:'umaletinm',name:'Organizar el maletín',kind:'timer',min:3,block:'Mañana',dt:['sun']},
+{id:'umotam',name:'Sacar la moto',kind:'timer',min:3,block:'Mañana',dt:['sun']},
+{id:'uircar',name:'Ir por el carro',kind:'timer',min:10,block:'Mañana',dt:['sun']},
+{id:'ucarm',name:'Guardar el carro',kind:'check',block:'Mañana',dt:['sun']},
+{id:'uorgsal',name:'Organizar y salir',kind:'timer',min:3,block:'Mañana',dt:['sun']},
+{id:'urecgym',name:'Recorrido casa → GYM',kind:'timer',min:10,block:'Mañana',dt:['sun']},
+{id:'ugym',name:'Llegar al gimnasio',kind:'time',block:'Gimnasio',dt:['sun'],t:{sun:T('07:52','08:15')}},
+{id:'uorgcosas',name:'Organizar mis cosas',kind:'timer',min:3,block:'Gimnasio',dt:['sun']},
+{id:'ugymstart',name:'Inicio GYM',kind:'check',block:'Gimnasio',dt:['sun']},
+{id:'uagua',name:'Llenar agua',kind:'timer',min:2,block:'Gimnasio',dt:['sun']},
+{id:'ucardio',name:'Trotar y correr',kind:'timer',min:5,block:'Gimnasio',dt:['sun']},
+{id:'ucomp1',name:'Compuesto 1',kind:'timer',min:15,block:'Gimnasio',dt:['sun']},
+{id:'ucomp2',name:'Compuesto 2',kind:'timer',min:15,block:'Gimnasio',dt:['sun']},
+{id:'ucomp3',name:'Compuesto 3',kind:'timer',min:15,block:'Gimnasio',dt:['sun']},
+{id:'ucomp4',name:'Compuesto 4',kind:'timer',min:15,block:'Gimnasio',dt:['sun']},
+{id:'ucomp5',name:'Compuesto 5',kind:'timer',min:15,block:'Gimnasio',dt:['sun']},
+{id:'ucomp6',name:'Compuesto 6',kind:'timer',min:15,block:'Gimnasio',dt:['sun']},
+{id:'ugymend',name:'Fin GYM',kind:'check',block:'Gimnasio',dt:['sun']},
+{id:'ucambgym',name:'Cambiarme — después del GYM',kind:'timer',min:3,block:'Gimnasio',dt:['sun']},
+{id:'ubanogym',name:'Bañarme — GYM',kind:'timer',min:5,block:'Gimnasio',dt:['sun']},
+{id:'ucambban',name:'Cambiarme — después de bañarme',kind:'timer',min:5,block:'Gimnasio',dt:['sun']},
+{id:'uaplicgym',name:'Aplicarme mis cosas y ponerme todo',kind:'timer',min:3,block:'Gimnasio',dt:['sun']},
+{id:'usalirgym',name:'Salir del GYM',kind:'check',block:'Gimnasio',dt:['sun']},
+{id:'ureccasa',name:'Recorrido GYM → casa',kind:'timer',min:10,block:'Gimnasio',dt:['sun']},
+{id:'uhome',name:'Llegar a casa del gimnasio',kind:'time',block:'Noche',dt:['sun'],t:{sun:T('09:58','10:30')}},
+{id:'ucolgar',name:'Colgar ropa mojada del GYM',kind:'timer',min:5,block:'Noche',dt:['sun']},
+{id:'uropac',name:'Cambiarme cómodo',kind:'timer',min:5,block:'Noche',dt:['sun']},
+{id:'udesay',name:'Desayuno',kind:'timer',min:30,block:'Noche',dt:['sun']},
+{id:'ucepi',name:'Cepillado',kind:'timer',min:3,block:'Noche',dt:['sun']},
+{id:'ubano',name:'Lavado de baño',kind:'timer',min:30,block:'Noche',dt:['sun']},
+{id:'ubarrer',name:'Barrer y trapear',kind:'timer',min:30,block:'Noche',dt:['sun']},
+{id:'uzapatos',name:'Lavado de zapatos',kind:'timer',min:30,block:'Noche',dt:['sun']},
+{id:'umaletin',name:'Lavado de maletín',kind:'timer',min:30,block:'Noche',dt:['sun']},
+{id:'ucajon',name:'Organizar ropa del cajón',kind:'timer',min:15,block:'Noche',dt:['sun']},
+{id:'uarmario',name:'Organizar ropa del armario',kind:'timer',min:15,block:'Noche',dt:['sun']},
+{id:'usemropa',name:'Seleccionar la ropa de la semana',kind:'timer',min:30,block:'Noche',dt:['sun']},
+{id:'ualmuerzo',name:'Almuerzo',kind:'timer',min:60,block:'Noche',dt:['sun']},
+{id:'ucepi2',name:'Cepillado',kind:'timer',min:3,block:'Noche',dt:['sun']},
+{id:'uproyectos',name:'Revisión de proyectos',kind:'timer',min:60,block:'Noche',dt:['sun']},
+{id:'ufamilia',name:'Tiempo familia',kind:'check',block:'Noche',dt:['sun'],until:'20:00'},
+{id:'uescoger',name:'Escoger la ropa del día',kind:'timer',min:3,block:'Noche',dt:['sun'],night:true,from:'20:00'},
+{id:'uplanchar',name:'Planchar la ropa',kind:'timer',min:10,block:'Noche',dt:['sun'],night:true},
+{id:'uzapatos2',name:'Organizar los zapatos',kind:'timer',min:5,block:'Noche',dt:['sun'],night:true},
+{id:'umaletines',name:'Organizar los maletines',kind:'timer',min:5,block:'Noche',dt:['sun'],night:true},
+{id:'ugymropa',name:'Organizar la ropa del gimnasio',kind:'timer',min:5,block:'Noche',dt:['sun'],night:true},
+{id:'upeluq',name:'Peluquería / arreglo personal',kind:'timer',min:10,block:'Noche',dt:['sun'],night:true},
+{id:'uuñas',name:'Cortar uñas',kind:'timer',min:5,block:'Noche',dt:['sun'],night:true,every:7},
+{id:'ufin',name:'Finanzas: revisar en tu otra app',kind:'check',block:'Noche',dt:['sun'],night:true},
+{id:'ucar',name:'Guardar el carro',kind:'timer',min:10,block:'Noche',dt:['sun'],night:true},
+{id:'ucomer',name:'Comer algo',kind:'timer',min:30,block:'Noche',dt:['sun'],night:true},
+{id:'upodcastn',name:'Podcast',kind:'timer',min:15,block:'Noche',dt:['sun'],night:true},
+{id:'ufamilia2',name:'Tiempo familia',kind:'check',block:'Noche',dt:['sun'],night:true},
+{id:'ucepif',name:'Cepillado final',kind:'check',block:'Noche',dt:['sun'],night:true},
+{id:'udiary',name:'Cierre del día',kind:'check',block:'Noche',dt:['sun'],night:true},
+{id:'usleep',name:'Dormir',kind:'time',block:'Noche',dt:['sun'],t:{sun:T('23:15','23:30')},night:true},
+{id:'recmoto',name:'Pendiente: mantenimiento de la moto',kind:'timer',min:60,block:'Pendientes del sábado',dt:['sun']},
+{id:'reccarro',name:'Pendiente: mantenimiento del carro',kind:'timer',min:60,block:'Pendientes del sábado',dt:['sun']},
+{id:'recpeluq',name:'Pendiente: ir a la peluquería',kind:'timer',min:60,block:'Pendientes del sábado',dt:['sun']}
+];
+/* ---------- Post-proceso de hábitos ---------- */
+const REC={smoto:'moto',fmoto:'moto',scarro:'carro',fcarro:'carro',speluq:'peluq'};
+const PEND={recmoto:'moto',reccarro:'carro',recpeluq:'peluq'};
+H.forEach(h=>{if(/cardio$/.test(h.id))h.minGoal=true;if(!h.dt)h.dt=Object.keys(h.t);if(REC[h.id])h.recover=REC[h.id];if(PEND[h.id])h.pend=PEND[h.id];if(h.block==='Cierre laboral')h.from=h.dt.includes('satW')?'11:45':'17:00'});
+(function(){const p=H.filter(h=>h.pend);p.forEach(x=>H.splice(H.indexOf(x),1));const i=H.findIndex(h=>h.id==='uproyectos');H.splice(i+1,0,...p)})();
 const BLOCK_ORDER=['Mañana','Gimnasio','Trabajo','Cierre laboral','Noche','Pendientes del sábado','Personalizados'];
-const RUT_TIPO='segundo-cerebro-rutina',CICLO_VACIO=['Actividad del día'];
-let H=[],GROUPS=[],CICLO=CICLO_VACIO,RUT=null,RUT_CLAVE=false;
-/* Hábitos clave: si marcas alguno con ⭐ (clave:true), solo esos cuentan para el porcentaje y las rachas;
-   el resto de pasos queda como lista rápida para marcar. Sin ninguno marcado, todos cuentan como antes. */
-const cuenta=h=>!RUT_CLAVE||!!h.clave;
-function rutinaVacia(){return {tipo:RUT_TIPO,v:1,pasos:[],grupos:[],ciclo:[]}}
-/* Carga la rutina guardada en el celular. Si una copia vieja no la trae, conserva la que ya estaba cargada. */
-function loadRutina(){
-  if(!db.rutina)db.rutina=RUT||rutinaVacia();
-  const R=db.rutina;R.pasos=Array.isArray(R.pasos)?R.pasos:[];R.grupos=Array.isArray(R.grupos)?R.grupos:[];R.ciclo=Array.isArray(R.ciclo)?R.ciclo:[];
-  R.pasos.forEach(h=>{if(!Array.isArray(h.dt)||!h.dt.length)h.dt=Object.keys(h.t||{})});
-  RUT=R;H=R.pasos;GROUPS=R.grupos;CICLO=R.ciclo.length?R.ciclo:CICLO_VACIO;RUT_CLAVE=H.some(h=>h.clave);
-}
-const rutinaSync=()=>{if(db.rutina!==RUT||!RUT)loadRutina()};
-/* Valida un archivo de rutina (.json) antes de importarlo */
-function parseRutina(txt){
-  txt=String(txt||'').replace(/^\ufeff/,'').trim();let o;
-  try{o=JSON.parse(txt)}catch(e){throw new Error('el archivo no es una rutina válida (no es JSON)')}
-  if(o&&o.rutina&&!o.pasos)o=o.rutina;
-  if(!o||!Array.isArray(o.pasos))throw new Error('el archivo no trae la lista de pasos');
-  const ids=new Set();
-  o.pasos.forEach((h,i)=>{if(!h||typeof h.id!=='string'||!h.id||typeof h.name!=='string'||!h.name.trim())throw new Error('el paso '+(i+1)+' no tiene id o nombre');
-    if(ids.has(h.id))throw new Error('el id «'+h.id+'» está repetido');ids.add(h.id);
-    if(!['time','timer','check'].includes(h.kind))throw new Error('el paso «'+h.name+'» tiene un tipo desconocido');
-    if(!Array.isArray(h.dt)||!h.dt.every(d=>DT_ALL.includes(d)))throw new Error('el paso «'+h.name+'» tiene días desconocidos')});
-  return {tipo:RUT_TIPO,v:1,pasos:o.pasos,grupos:Array.isArray(o.grupos)?o.grupos:[],ciclo:Array.isArray(o.ciclo)?o.ciclo.map(String):[]};
-}
+const PEND_NAME={moto:'Mantenimiento de la moto',carro:'Mantenimiento del carro',peluq:'Ir a la peluquería'};
 
 /* ---------- Calendario: festivos de Colombia (Ley 51 de 1983) ---------- */
 const HOL={};
@@ -633,7 +750,7 @@ function dayLabel(ds){
 const isRealSunday=ds=>fromStr(ds||today()).getDay()===0;
 
 /* ---------- Ciclo de actividad de crecimiento ---------- */
-/* La lista del ciclo vive en tu rutina (en este celular), no en el código */
+const CICLO=['Infografía','Actividad pequeña con voz','Competencia en Preguntados Express','Competencia entre campañas','Día de descanso'];
 let CYC={};
 const isWD=ds=>dtOf(ds)==='wd';
 function nextWD(ds){let c=ds;for(let g=0;g<60;g++){c=addDays(c,1);if(isWD(c))return c}return null}
@@ -712,7 +829,7 @@ function afterWorkLocked(h){if(!h.afterWork)return '';const l=logOf('workin');if
 function waitFrom(h){if(!h.from||logOf(h.id))return '';return nowMin()<toMin(h.from)?h.from:''}
 function friQPending(h){if(!h.friQ)return false;const t=today();if(fromStr(t).getDay()!==5)return false;const s=addDays(t,1);if(dtOf(s)==='sun')return false;return db.satWork[s]===undefined}
 function progressNow(ds){
-  ds=ds||today();const dt=dtOf(ds),hs=habitsFor(dt,ds).filter(cuenta);let ok=0,late=0,skip=0,na=0;
+  ds=ds||today();const dt=dtOf(ds),hs=habitsFor(dt,ds);let ok=0,late=0,skip=0,na=0;
   hs.forEach(h=>{const s=hState(h,ds,dt);if(s==='ok')ok++;else if(s==='late')late++;else if(s==='skip'||s==='miss')skip++;else if(s==='na')na++});
   const base=hs.length-na;return {ok,late,skip,na,total:hs.length,base,pct:base?Math.round(ok*100/base):0,resolved:ok+late+skip+na};
 }
@@ -733,10 +850,10 @@ const WHY={
  home:['Llegué tarde a casa','Cansancio','Me faltaban materiales','Plan familiar / imprevisto','Lo dejé para después'],
  night:['Me acosté tarde','Trabajo pendiente','Cansancio','Me quedé en el celular','Imprevisto'],
  gen:['Sin tiempo','Lo olvidé','Cansancio','Imprevisto']};
-function whyCat(h){const n=norm(h.name),id=h.id;if(h.why)return h.why;
+function whyCat(h){const n=norm(h.name),id=h.id;
   if(/^(cepi|scepi|fcepi2|ucepif|car|ucar)$/.test(id)||/tiempo familia|finanzas|cepillado final|^dormir|cierre del dia/.test(n))return 'night';
   if(/^levantarme/.test(n))return 'wake';
-  if(/recorrido|llegar|sacar la moto|ir por el carro|guardar el carro|organizar y salir|salir del/.test(n))return 'travel';
+  if(/recorrido|llegar|sacar la moto|ir por el carro|guardar el carro|organizar y salir|venus|salir del/.test(n))return 'travel';
   if(/desayuno|almuerzo|comer algo/.test(n))return 'food';
   if(h.block==='Gimnasio')return 'gym';
   if(/meditacion|suplementos|podcast|lagartijas/.test(n))return 'well';
@@ -754,7 +871,6 @@ let HF={},STK={};
 function hfSet(ds){if(!HF[ds]){const dt=dtOf(ds);HF[ds]={dt,ids:new Set(habitsFor(dt,ds).map(x=>x.id))}}return HF[ds]}
 const usedDay=ds=>{const L=db.logs[ds];return !!(L&&Object.keys(L).length)||!!(db.minDays&&db.minDays[ds])};
 function streakInfo(h){
-  if(!cuenta(h))return {n:0,key:false};
   if(STK[h.id])return STK[h.id];
   const t=today(),s0=hState(h,t);let n=s0==='ok'?1:0,key=false,first=true,miss=null;
   for(let k=1;k<=200;k++){const d=addDays(t,-k);if(d<'2026-01-01')break;const f=hfSet(d);if(!f.ids.has(h.id)||!usedDay(d))continue;
@@ -929,28 +1045,28 @@ async function notify(title,body,tag,url,actions,noOS){
     }
   }catch(e){}
 }
+function nextWeeklySlot(){const m=nowMin();const s=['10:30','14:00','17:00','21:00'].find(x=>toMin(x)>m);return s||null}
 function weeklyRec(date){return db.weekly.find(w=>w.date===(date||today()))}
 function weeklyDone(){const w=weeklyRec();return !!(w&&w.end&&w.finEnd)}
-function backupDue(){const c=syncCfg();if(c.ok&&!c.conf&&Date.now()-c.ok<2*DAYMS)return false;return Date.now()-(db.lastBackup||db.created)>=2*DAYMS}
-/* Avisos esenciales (decisión del 16 dic 2026): solo estos suenan.
-   1) tus 3 tareas de la mañana, 2) tareas con hora, 10 min antes, 3) cierre del día,
-   4) hora de dormir (30 min antes) y 5) revisión semanal (viernes y domingo).
-   Lo demás (agua, hábitos clave, cómo vas, pendientes, copia, seguimientos, revisión mensual...) se ve solo dentro de la app. */
-const minHM=m=>pad(Math.floor(m/60))+':'+pad(m%60);
-const AM8={title:'🎯 Tus 3 tareas principales',body:'Ábrelas y empieza por la primera.'};
-const CLOSE_T='🌙 Cierre del día',WK_T='🗓️ Revisión semanal',WK_B='Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.',WKFRI_T='🗓️ El domingo toca tu revisión semanal';
-function sleepHabit(dt,d){return habitsFor(dt,d).find(x=>/^dormir$/i.test(x.name))}
-function sleepMin(h,dt){const id=h&&h.kind==='time'&&hp(h,dt).ideal;return id?Math.max(0,toMin(id)-30):1365}
-function taskAlert(i){return {title:(i.type==='Evento'?'📅 ':'⏰ ')+'En 10 min: '+i.text.replace(/\s+/g,' ').slice(0,100),body:'A las '+fmt12(i.time)}}
-function wkFriDay(d){return fromStr(d).getDay()===5&&!(db.vacations||{})[addDays(d,2)]}
+function backupDue(){return Date.now()-(db.lastBackup||db.created)>=2*DAYMS}
 function slots(){
-  const d=today(),dt=dayType(),out=[];
-  out.push({id:'am8',at:'08:00',win:120,build:()=>{const t=top3Active();return {title:AM8.title,body:t.length?t.slice(0,3).map((x,i)=>(i+1)+'. '+x.text.replace(/\s+/g,' ').slice(0,90)).join('\n'):'Aún no las eliges. Ábrelas en Organizar → Revisión.',url:'./#hoy'}}});
-  tasks().filter(i=>i.date===d&&i.time).forEach(i=>{const a=taskAlert(i);out.push({id:'ip'+i.id,at:minHM(Math.max(0,toMin(i.time)-10)),win:15,title:a.title,body:a.body,url:'./#hoy'})});
-  {const dh=habitsFor(dt).find(y=>/diary$/.test(y.id));if(dh)out.push({id:'close',at:closeAt(),win:90,cond:()=>!isResolved(dh),build:()=>{const t=(db.top3v2||[]).length;return {title:CLOSE_T,body:'Revisa lo que hiciste, mueve lo pendiente y elige tus 3 de mañana'+(t?' (ya tienes '+t+')':'')+'. 5 minutos.',url:'./#hoy'}}})}
-  {const s=sleepHabit(dt);if(s)out.push({id:'sleep',at:minHM(sleepMin(s,dt)),win:40,cond:()=>!logOf(s.id),build:()=>{const m=habitsFor(dt).filter(x=>x.block==='Noche'&&!/^dormir$/i.test(x.name)&&!isResolved(x));return {title:'😴 En 30 minutos a dormir',body:m.length?'Te faltan: '+m.map(x=>x.name).join(', '):'Ya terminaste tu noche. ¡A descansar!',url:'./#hoy'}}})}
-  if(wkFriDay(d))out.push({id:'wkfri',at:'17:30',win:120,title:WKFRI_T,body:'Hoy anota todo lo que tengas en la cabeza para llegar con la bandeja lista.',url:'./#hoy'});
-  if(dt==='sun'&&isRealSunday(d))out.push({id:'wk',at:'10:30',win:120,cond:()=>!weeklyDone(),title:WK_T,body:WK_B,url:'./#revision'});
+  const d=today(),dt=dayType(),out=[],tm=addDays(d,1),tmWork=['wd','satW'].includes(dtOf(tm));
+  /* 3 avisos al día, máximo 3 cosas cada uno */
+  out.push({id:'am8',at:'08:00',win:120,build:()=>{const t=top3Active();return {title:'🎯 Tus 3 tareas principales',body:t.length?t.slice(0,3).map((x,i)=>(i+1)+'. '+x.text.replace(/\s+/g,' ').slice(0,90)).join('\n'):'Aún no las eliges. Ábrelas en Organizar → Revisión.',url:'./#hoy'}}});
+  out.push({id:'pm12',at:'12:00',win:120,build:()=>{const pr=progressNow(),t=top3Active(),nx=nextHabit(dayType());return {title:'📊 Cómo vas: '+pr.pct+' % de tus hábitos',body:['🎯 Tareas principales pendientes: '+t.length+' de 3',nx?'▶ Sigue: '+hName(nx):'✓ Rutina al día',lateHabits().length?'❗ Hábitos con hora sin registrar: '+lateHabits().length:''].filter(Boolean).slice(0,3).join('\n'),url:'./#hoy'}}});
+  out.push({id:'pm4',at:'16:00',win:120,cond:()=>pendingList().length>0,build:()=>{const p=pendingList();return {title:'⏳ Lo que falta de hoy ('+p.length+')',body:p.slice(0,3).map(x=>(x.high?'❗ ':'• ')+x.label.replace(/\s+/g,' ').slice(0,90)).join('\n'),url:'./#hoy'}}});
+  tasks().filter(i=>i.date===d&&i.time).forEach(i=>out.push({id:'it'+i.id,at:i.time,win:20,title:(i.type==='Evento'?'📅 ':'⏰ ')+i.text,body:'Programado para las '+fmt12(i.time),url:'./#hoy'}));
+  if(fromStr(d).getDay()===5&&dtOf(tm)!=='sun')out.push({id:'friq',at:'19:00',win:240,cond:()=>db.satWork[tm]===undefined,title:'❓ ¿Mañana sábado trabajas?',body:'Confírmalo antes de guardar el carro.',url:'./#hoy'});
+  if(dt==='sun'&&isRealSunday(d))['10:30','14:00','17:00','21:00'].forEach(t=>out.push({id:'wk'+t,at:t,win:25,cond:()=>!weeklyDone(),title:'🗓️ Revisión semanal',body:'Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.',url:'./#revision'}));
+  if(dt==='sun'&&tmWork)out.push({id:'sun930',at:'21:30',win:25,cond:()=>nightMissing('sun').length>0,build:()=>({title:'🌙 Mañana trabajas',body:'Te faltan: '+nightMissing('sun').map(h=>h.name).join(', '),url:'./#habitos'})});
+  if(fromStr(d).getDay()===1)out.push({id:'mon730',at:'07:30',win:90,cond:()=>!!curImprove(),build:()=>({title:'🔧 Tu mejora de esta semana',body:curImprove().improve,url:'./#hoy'})});
+  keySlots(dt).forEach(x=>out.push(x));waterSlots().forEach(x=>out.push(x));
+  if(isLastSunday(d))out.push({id:'mon10',at:'10:00',win:120,cond:()=>!((db.monthly||{})[monKey()]||{}).end,title:'🗓️ Revisión mensual',body:'Hoy es el último domingo del mes: 15 minutos para revisar '+MONTHS[fromStr(d).getMonth()]+'.',url:'./#revision'});
+  delegDue().slice(0,2).forEach(i=>out.push({id:'dg'+i.id,at:'09:30',win:300,title:'👥 Seguimiento: '+i.deleg.to,body:i.text.slice(0,90),url:'./#hoy'}));
+  out.push({id:'sleep45',at:'22:45',win:40,cond:()=>{const s=habitsFor(dt).find(x=>/^dormir$/i.test(x.name));return s&&!logOf(s.id)},build:()=>{const m=habitsFor(dt).filter(x=>x.block==='Noche'&&!/^dormir$/i.test(x.name)&&!isResolved(x));return {title:'😴 En 30 minutos a dormir',body:m.length?'Te faltan: '+m.map(x=>x.name).join(', '):'Ya terminaste tu noche. ¡A descansar!',url:'./#hoy'}}});
+  {const dh=habitsFor(dt).find(y=>/diary$/.test(y.id));if(dh)out.push({id:'close',at:closeAt(),win:90,cond:()=>!isResolved(dh),build:()=>{const t=(db.top3v2||[]).length;return {title:'🌙 Cierre del día',body:'Revisa lo que hiciste, mueve lo pendiente y elige tus 3 de mañana'+(t?' (ya tienes '+t+')':'')+'. 5 minutos.',url:'./#hoy'}}})}
+  if(fromStr(d).getDay()===5&&!(db.vacations||{})[addDays(d,2)])out.push({id:'wkfri',at:'17:30',win:120,title:'🗓️ El domingo toca tu revisión semanal',body:'Hoy anota todo lo que tengas en la cabeza para llegar con la bandeja lista.',url:'./#hoy'});
+  out.push({id:'bk',at:'12:00',win:600,cond:backupDue,title:'💾 Copia de seguridad',body:'Han pasado 2 días. Guárdala en Google Drive con un toque.',url:'./#mas'});
   return out;
 }
 function runSchedule(){
@@ -983,16 +1099,20 @@ function calAlerts(){
   const d=today(),now=Date.now(),out=[];
   const add=(id,ts,t,b)=>{if(ts>now+60000)out.push({id:String(id),at:ts,t:String(t).slice(0,120),b:String(b||'').slice(0,300)})};
   try{slots().forEach(s=>{if(db.fired[d+'|'+s.id])return;if(s.cond&&!s.cond())return;let c;try{c=s.build?s.build():s}catch(e){return}add(s.id+d,atTs(d,toMin(s.at)),c.title,c.body)})}catch(e){}
-  for(let k=1;k<=3;k++){const dd=addDays(d,k),dow=fromStr(dd).getDay(),dtx=dtOf(dd);
+  for(let k=1;k<=3;k++){const dd=addDays(d,k),dow=fromStr(dd).getDay();
     try{
-      add('am8'+dd,atTs(dd,480),AM8.title,AM8.body);
-      add('close'+dd,atTs(dd,toMin(closeAt())),CLOSE_T,'Revisa el día y elige tus 3 de mañana. 5 minutos.');
-      {const s=sleepHabit(dtx,dd);if(s)add('sleep'+dd,atTs(dd,sleepMin(s,dtx)),'😴 En 30 minutos a dormir','Termina tu noche.')}
-      if(dow===0&&isRealSunday(dd))add('wk'+dd,atTs(dd,630),WK_T,WK_B);
-      if(wkFriDay(dd))add('wkfri'+dd,atTs(dd,1050),WKFRI_T,'Anota hoy lo que tengas en la cabeza.');
+      add('am8'+dd,atTs(dd,480),'🎯 Tus 3 tareas principales','Ábrelas y empieza por la primera.');
+      add('pm12'+dd,atTs(dd,720),'📊 Revisa cómo vas','Mira tu plan y lo que falta del día.');
+      add('pm4'+dd,atTs(dd,960),'⏳ Lo que falta de hoy','Revisa tus pendientes.');
+      add('close'+dd,atTs(dd,toMin(closeAt())),'🌙 Cierre del día','Revisa el día y elige tus 3 de mañana. 5 minutos.');
+      add('sl'+dd,atTs(dd,1365),'😴 En 30 minutos a dormir','Termina tu noche.');
+      if(dow===0)['10:30','14:00','17:00','21:00'].forEach(t=>add('wk'+t+dd,atTs(dd,toMin(t)),'🗓️ Revisión semanal','Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.'));
+      if(dow===5)add('wkfri'+dd,atTs(dd,1050),'🗓️ El domingo toca tu revisión semanal','Anota hoy lo que tengas en la cabeza.');
+      const dtx=dtOf(dd);habitsFor(dtx,dd).forEach(h=>{const kk=KEYH.find(x=>x.rx.test(h.name));if(!kk||h.kind!=='time')return;add('key'+h.id+dd,atTs(dd,Math.max(0,toMin(hp(h,dtx).ideal)+kk.off)),kk.t,kk.b)});
     }catch(e){}}
-  /* Tareas con hora de los próximos días (las de hoy ya vienen en slots), solo 10 min antes */
-  try{tasks().filter(i=>i.date&&i.time&&i.date>d&&i.date<=addDays(d,14)).forEach(i=>{const a=taskAlert(i);add('ip'+i.id+i.date,atTs(i.date,toMin(i.time)-10),a.title,a.body)})}catch(e){}
+  try{tasks().filter(i=>i.date&&i.time&&i.date>=d&&i.date<=addDays(d,14)).forEach(i=>{const m=toMin(i.time),tx=i.text.replace(/\s+/g,' ').slice(0,100),ic=i.type==='Evento'?'📅 ':'⏰ ';
+    if(i.date!==d)add('it'+i.id+i.date,atTs(i.date,m),ic+tx,'Programado para las '+fmt12(i.time));
+    add('ip'+i.id+i.date,atTs(i.date,m-10),'En 10 min: '+tx,'A las '+fmt12(i.time))})}catch(e){}
   return out;
 }
 let calBusy=false,calT=0;
@@ -1015,7 +1135,7 @@ function calSync(show,force,extra){
     .catch(()=>{const k=syncCfg();k.calErr='sin conexión';syncSave(k);if(show)toast('No se pudo enviar a Calendar. Revisa la conexión.');return false})
     .finally(()=>{calBusy=false;if(ui.tab==='mas')paint()})}
 function calCard(){const c=syncCfg(),on=calOn();
-  let st;if(!(c.url&&c.token))st='<div class="note">Primero configura la sincronización con Drive (en «Mis datos y copias»).</div>';
+  let st;if(!(c.url&&c.token))st='<div class="note">Primero configura la sincronización con Drive (más abajo).</div>';
   else if(!on)st='<div class="small">Apagado.</div>';
   else if(c.calErr)st='<div class="badge bad">⚠️ '+esc(c.calErr)+'</div>';
   else if(c.calOk)st='<div class="badge ok">✓ '+(c.calN||0)+' avisos programados · última vez '+new Date(c.calOk).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})+'</div>';
@@ -1050,7 +1170,7 @@ function flDraw(){
 async function flToggle(){
   if(FL.on){flClose();toast('Ventana flotante cerrada');paint();return}
   try{
-    if(!document.pictureInPictureEnabled){toast('Este navegador no permite la ventana flotante. Usa «Notificación fija» en Más → Avisos.');return}
+    if(!document.pictureInPictureEnabled){toast('Este navegador no permite la ventana flotante. Usa «Notificación fija» abajo en Más.');return}
     FL.c=document.createElement('canvas');FL.c.width=640;FL.c.height=260;
     FL.v=document.createElement('video');FL.v.muted=true;FL.v.playsInline=true;FL.v.setAttribute('playsinline','');FL.v.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0';
     document.body.appendChild(FL.v);flDraw();FL.v.srcObject=FL.c.captureStream(4);
@@ -1190,16 +1310,16 @@ function closeFx(){clearTimeout(fxTimer);const fx=document.getElementById('fx');
 const GYM_START_IDS=['gymstart','sgymstart','fgymstart','ugymstart'];
 const GYM_DEFAULT={
  1:{name:'Pecho, tríceps y hombro',ex:[
-  ['Pecho — aperturas',1,'','kg'],['Tríceps — jalón cuerda',1,'','lb'],['Hombro — máquina',1,'','kg'],
-  ['Pecho — máquina',2,'','kg'],['Tríceps — katana',2,'','lb'],['Hombro — laterales',2,'','lb'],
-  ['Pecho — inclinado',3,'','kg'],['Tríceps — jalón normal',3,'','kg'],['Hombro — máquina aperturas',3,'','kg']]},
+  ['Pecho — aperturas',1,90,'kg'],['Tríceps — jalón cuerda',1,30,'lb'],['Hombro — máquina',1,41,'kg'],
+  ['Pecho — máquina',2,46,'kg'],['Tríceps — katana',2,35,'lb'],['Hombro — laterales',2,20,'lb'],
+  ['Pecho — inclinado',3,15,'kg'],['Tríceps — jalón normal',3,25,'kg'],['Hombro — máquina aperturas',3,50,'kg']]},
  2:{name:'Espalda, bíceps y antebrazo',ex:[
-  ['Espalda — máquina de frente',1,'','kg'],['Bíceps — curl parado',1,'','lb'],['Antebrazo — máquina',1,'','lb'],
-  ['Espalda — jalón máquina arriba',2,'','kg'],['Bíceps — máquina normal',2,'','lb'],
-  ['Espalda — jalón polea',3,'','kg'],['Bíceps — polea',3,'','kg']]},
+  ['Espalda — máquina de frente',1,68,'kg'],['Bíceps — curl parado',1,20,'lb'],['Antebrazo — máquina',1,33,'lb'],
+  ['Espalda — jalón máquina arriba',2,70,'kg'],['Bíceps — máquina normal',2,45,'lb'],
+  ['Espalda — jalón polea',3,25,'kg'],['Bíceps — polea',3,15,'kg']]},
  3:{name:'Pierna',ex:[
-  ['Cuádriceps — máquina de extensiones',1,'','kg'],['Pantorrillas — máquina',1,'','lb'],['Aducción — máquina',1,'','kg'],['Abducción — máquina',1,'','kg'],['Piernas — máquina de frente',1,'','lb'],
-  ['Sentadillas Jack',2,'','kg'],['Leg curl',2,'','kg']]}
+  ['Cuádriceps — máquina de extensiones',1,64,'kg'],['Pantorrillas — máquina',1,90,'lb'],['Aducción — máquina',1,32,'kg'],['Abducción — máquina',1,59,'kg'],['Piernas — máquina de frente',1,200,'lb'],
+  ['Sentadillas Jack',2,10,'kg'],['Leg curl',2,25,'kg']]}
 };
 function gymFinalAbs(k){const ex=db.gymPlan[k].ex;if(!ex.some(e=>e.fixed==='abs'))ex.push({id:'g'+k+'_abs',name:'Abdominales',comp:10,bw:true,fixed:'abs',base:{w:'',u:'kg',s:4,r:10}})}
 function gymFinal(){Object.keys(db.gymPlan).forEach(k=>{const ex=db.gymPlan[k].ex;if(db.gymNoPush){db.gymPlan[k].ex=ex.filter(e=>e.fixed!=='push');return gymFinalAbs(k)}if(!ex.some(e=>e.fixed==='abs'))ex.push({id:'g'+k+'_abs',name:'Abdominales',comp:10,bw:true,fixed:'abs',base:{w:'',u:'kg',s:4,r:10}});if(!ex.some(e=>e.fixed==='push'))ex.push({id:'g'+k+'_push',name:'Lagartijas',comp:10,bw:true,fixed:'push',base:{w:'',u:'kg',s:1,r:15}})})}
@@ -1460,7 +1580,7 @@ function hCard(h,dt,open){
   if((h.id==='fproyectos'||h.id==='uproyectos')&&!isResolved(h))extra='<button class="b3" data-act="prOpen">🗂️ Abrir revisión de proyectos</button>';
   if(h.id==='correo')extra+='<button class="b2" data-act="mail">✉️ Ver borrador del correo</button>';
   if(!open&&!h.custom)extra+='<button class="b3 mini hide" data-act="hhide" data-n="'+esc(h.name)+'">👁 Ocultar</button>';
-  const sk=streakInfo(h);meta=(RUT_CLAVE&&h.clave?'⭐ ':'')+(sk.key?'<span class="key">⚡ Clave hoy</span> ':'')+(sk.n>=2?'<span class="fire">🔥 '+sk.n+'</span> ':'')+meta;
+  const sk=streakInfo(h);meta=(sk.key?'<span class="key">⚡ Clave hoy</span> ':'')+(sk.n>=2?'<span class="fire">🔥 '+sk.n+'</span> ':'')+meta;
   const gc=gymCompOf(h);if(gc&&db.gymPlan){const n=db.gymPlan[gymDayFor()].ex.filter(e=>e.comp===gc).length;extra+=open?gymCompHTML(gc):'<details class="gdet"><summary>🏋️ '+(gc===10?'Abdominales y lagartijas':'Ejercicios del Día '+gymDayFor())+' ('+n+')</summary>'+gymCompHTML(gc)+'</details>'}
   return '<div class="hc'+(RESOLVED[st]?' dn':'')+'"><div class="hh"><div><b>'+esc(hName(h))+'</b><div class="small">'+meta+'</div></div>'+trail(h)+'</div>'+hControls(h,dt)+extra+'</div>';
 }
@@ -1489,13 +1609,13 @@ function openSpread(){
 }
 function alertsHTML(){
   let h='';const dt=dayType(),d=today();
-  if(typeof Notification!=='undefined'&&Notification.permission==='default')h+='<div class="alert"><b>Activa los avisos</b><div class="small">Solo 5 avisos: tus 3 tareas de la mañana, tareas con hora (10 min antes), cierre del día, hora de dormir y revisión semanal.</div><button class="b" data-act="askperm">Activar avisos</button></div>';
+  if(typeof Notification!=='undefined'&&Notification.permission==='default')h+='<div class="alert"><b>Activa los avisos</b><div class="small">Para recordarte tu plan, tus tareas con hora y los pendientes.</div><button class="b" data-act="askperm">Activar avisos</button></div>';
   {const ov=overloadedDays();if(ov.length){const o=ov[0];h+='<div class="alert"><b>📦 '+dayName(o.d)+' tienes '+o.n+' tareas y tu límite es '+dayLimit()+'</b><div class="small">'+(ov.length>1?'También: '+ov.slice(1,4).map(x=>dayName(x.d).toLowerCase()+' ('+x.n+')').join(', ')+'. ':'')+'Te ayudo a repartirlas sin borrar nada.</div><button class="b" data-act="spread">Repartir</button></div>'}}
   {const ov=timeOverDays();if(ov.length){const o=ov[0];h+='<div class="alert"><b>⏱ '+dayName(o.d)+' tienes '+fmtEst(o.m)+' estimadas y tu capacidad es '+fmtEst(dayCap())+'</b><div class="small">El día es un recipiente de tamaño fijo: elige qué sale.</div><button class="b" data-act="go" data-tab="semana">Ver la semana</button></div>'}}
   {const n=altaList().length;if(n>ALTA_MAX)h+='<div class="alert"><b>🔺 Tienes '+n+' tareas Alta (máximo '+ALTA_MAX+')</b><div class="small">Si todo es urgente, nada lo es. Elige cuáles bajan.</div><button class="b" data-act="ago">Elegir cuáles bajan</button></div>';
    const e=emptyProjects().length;if(e)h+='<div class="alert"><b>🧭 '+e+' proyecto'+(e>1?'s':'')+' sin siguiente paso</b><div class="small">Cada proyecto activo necesita al menos una próxima acción concreta.</div><button class="b" data-act="pgo">Definir uno por uno</button></div>'}
   if(backupDue())h+='<div class="alert"><b>💾 Toca hacer la copia (cada 2 días)</b><div class="small">Guárdala en Google Drive para poder recuperar todo.</div><button class="b" data-act="share">Guardar copia en Drive</button></div>';
-  if(dt==='sun'&&isRealSunday(d)&&!weeklyDone()){h+='<div class="alert"><b>🗓️ Revisión semanal pendiente</b><div class="small">'+WK_B+'</div><button class="b" data-act="go" data-tab="revision">Empezar</button></div>'}
+  if(dt==='sun'&&isRealSunday(d)&&!weeklyDone()){const n=nextWeeklySlot();h+='<div class="alert"><b>🗓️ Revisión semanal pendiente</b><div class="small">'+(n?'Si la pospones, el siguiente aviso es a las '+fmt12(n)+'.':'Es el último aviso de hoy.')+'</div><button class="b" data-act="go" data-tab="revision">Empezar</button></div>'}
   delegDue().slice(0,3).forEach(i=>{h+='<div class="alert"><b>👥 ¿'+esc(i.deleg.to)+' ya entregó «'+esc(i.text.replace(/\s+/g,' ').slice(0,70))+'»?</b><div class="row"><button class="b ok" data-act="drecv" data-id="'+i.id+'">✓ Recibido</button><button class="b2" data-act="dfollow" data-id="'+i.id+'">Aún no (+2 días)</button></div></div>'});
   peopleDue().slice(0,2).forEach(x=>{h+='<div class="alert love"><b>💛 '+(x.last?'Hace '+x.n+' días no compartes '+esc(x.p.action||'tiempo')+' con '+esc(x.p.name):'Aún no registras '+esc(x.p.action||'tiempo')+' con '+esc(x.p.name))+'</b><div class="small">Tu meta: cada '+x.p.every+' días.</div><button class="b2" data-act="pmark" data-id="'+x.p.id+'">✓ Lo hice hoy</button></div>'});
   if(false&&!(db.people||[]).some(p=>/pareja|novia|esposa/i.test(p.name+' '+(p.rel||'')))){const last=db.outing;if(!last||daysBetween(last,d)>=14)h+='<div class="alert"><b>💑 Salida con tu pareja</b><div class="small">Toca (cada 15 días), si las finanzas lo permiten.</div><button class="b2" data-act="outing">Ya la hicimos</button></div>'}
@@ -1595,7 +1715,7 @@ function takeShare(){try{const q=new URLSearchParams(location.search);if(!(q.has
 function viewHoy(){
   const d=today(),now=fromStr(d),dt=dayType(),pr=progressNow(),C=CMP();
   let h='';
-  if(!db.items.length&&!db.projects.length&&!Object.keys(db.logs).some(k=>Object.keys(db.logs[k]).length))h+='<section class="card next"><b>👋 ¿Cambiaste de celular?</b><div class="small">Conecta Google Drive con tu link y tu clave y la app trae todo sola. Si tienes un archivo .json, también puedes restaurarlo.</div><button class="b" data-act="gosync">☁️ Conectar Drive</button><label class="b2 fl" for="restoreInput">📂 Restaurar archivo</label></section>';
+  if(!db.items.length&&!db.projects.length&&!Object.keys(db.logs).some(k=>Object.keys(db.logs[k]).length))h+='<section class="card next"><b>👋 ¿Vienes de la versión anterior?</b><div class="small">Restaura tu copia (.json) para recuperar tus tareas, proyectos y registros.</div><label class="b fl" for="restoreInput">📂 Restaurar mi copia</label></section>';
   const all=dueTasks(),overdue=all.filter(i=>i.date<d),todayL=all.filter(i=>i.date===d);
   const agenda=todayL.filter(i=>i.time).sort((a,b)=>a.time.localeCompare(b.time)),rest=todayL.filter(i=>!i.time);
   const inbox=db.items.filter(i=>i.status==='inbox'),hs=habitsFor(dt),hr=hs.filter(x=>isResolved(x)).length;
@@ -1643,7 +1763,7 @@ function viewHoy(){
 function viewHabitos(){
   const dt=dayType(),pr=progressNow(),hs=habitsFor(dt),C=CMP(),d=today();
   const U=unitsFor(dt),cur=U.find(u=>!uRes(u));
-  let h=rutinaEmptyCard()+'<section class="card"><b>'+esc(dayLabel())+'</b><div class="small">'+pr.ok+' cumplidos de '+pr.base+(RUT_CLAVE?' hábitos clave ⭐':' medibles')+' ('+pr.pct+' %) · '+pr.late+' fuera de tiempo · '+pr.skip+' no hechos · '+pr.na+' no aplica</div><div class="bar"><div style="width:'+pr.pct+'%"></div></div>'
+  let h='<section class="card"><b>'+esc(dayLabel())+'</b><div class="small">'+pr.ok+' cumplidos de '+pr.base+' medibles ('+pr.pct+' %) · '+pr.late+' fuera de tiempo · '+pr.skip+' no hechos · '+pr.na+' no aplica</div><div class="bar"><div style="width:'+pr.pct+'%"></div></div>'
    +'<div class="small leg"><i class="k ok"></i>cumplido <i class="k late"></i>fuera de tiempo <i class="k skip"></i>no hecho <i class="k na"></i>no aplica <i class="k"></i>pendiente</div>'
    +(C?'<div class="small">Toca un bloque para abrirlo. Se abre solo el bloque en el que vas.</div>':'')+'</section>';
   BLOCK_ORDER.forEach(b=>{
@@ -1885,81 +2005,26 @@ function viewRevision(){
 }
 
 /* ---------- Más ---------- */
-/* ---------- Mi rutina: editar, exportar e importar (vive solo en este celular) ---------- */
-function needsRutina(){return !db.rutina&&Object.keys(db.logs||{}).some(k=>Object.keys(db.logs[k]||{}).length)}
-function rutinaJSON(){const R=db.rutina||rutinaVacia();return JSON.stringify({tipo:RUT_TIPO,v:1,creada:today(),pasos:R.pasos,grupos:R.grupos,ciclo:R.ciclo},null,1)}
-function downloadRutina(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rutinaJSON()],{type:'application/json'}));a.download='mi-rutina-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();toast('Rutina descargada. Guárdala en un lugar privado.')}
-function readRutinaFile(file,cb){const r=new FileReader();r.onerror=()=>cb(new Error('Android no permitió abrir el archivo. Cópialo a Descargas y elígelo desde ahí'));r.onload=()=>{try{cb(null,parseRutina(r.result))}catch(e){cb(e)}};r.readAsText(file)}
-/* Pantalla de arranque: la app nueva ya no trae tu rutina; hay que cargarla una vez desde tu archivo */
-function showRutinaSetup(){
-  const v=document.getElementById('view'),nav=document.getElementById('nav');if(nav)nav.style.display='none';
-  v.innerHTML='<section class="card next"><b>📥 Carga tu rutina</b><div class="small">Para proteger tu privacidad, tu rutina y tus hábitos ya no vienen dentro de la app (que es pública en internet). Ahora se guardan solo en este celular.</div><div class="small">Elige el archivo de tu rutina (.json) una sola vez. Tus registros, tareas y proyectos siguen intactos.</div>'
-   +'<input type="file" id="rutSetupFile" accept=".json,application/json"><div class="small" id="rutSetupMsg"></div>'
-   +'<details><summary class="small">O pega el contenido del archivo</summary><textarea id="rutSetupTxt" rows="5" placeholder="{ &quot;tipo&quot;: &quot;segundo-cerebro-rutina&quot; ... }"></textarea><button class="b2" id="rutSetupPaste">Importar lo pegado</button></details>'
-   +'<div class="note">¿No tienes el archivo? Puedes empezar con la rutina vacía y crear tus pasos en Más → «Mi rutina». Si luego consigues el archivo, lo importas desde ahí.</div><button class="b3" id="rutSetupEmpty">Empezar con la rutina vacía</button></section>';
-  const done=R=>{db.rutina=R;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){document.getElementById('rutSetupMsg').textContent='⚠️ No se pudo guardar en el celular.';return}location.reload()};
-  const fail=e=>{document.getElementById('rutSetupMsg').textContent='❌ No se pudo importar: '+e.message+'.'};
-  document.getElementById('rutSetupFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)readRutinaFile(f,(err,R)=>err?fail(err):done(R))});
-  document.getElementById('rutSetupPaste').addEventListener('click',()=>{try{done(parseRutina(document.getElementById('rutSetupTxt').value))}catch(e){fail(e)}});
-  document.getElementById('rutSetupEmpty').addEventListener('click',()=>{if(confirm('¿Empezar con la rutina vacía? Tus registros viejos se conservan y vuelven a verse si después importas tu archivo.'))done(rutinaVacia())});
-}
-function rutinaEmptyCard(){return H.length?'':'<section class="card next"><b>🧩 Tu rutina está vacía</b><div class="small">Impórtala desde tu archivo o crea tus pasos en Más → «Mi rutina».</div><button class="b2" data-act="goRutina">Ir a Mi rutina</button></section>'}
-const KIND_N={check:'✔ Marcar',timer:'⏱ Tiempo',time:'🕐 Hora'};
-function rutStepsFor(dt){return H.filter(h=>h.dt.includes(dt))}
-function rutinaCard(){
-  const R=db.rutina||rutinaVacia(),dt=ui.rutDt||dayType();
-  let h='<section class="card"><details'+(ui.rutOpen?' open':'')+' id="rutdet"><summary><b>🧩 Mi rutina</b></summary><div class="small">Se guarda solo en este celular, nunca en el código público. '+R.pasos.length+' pasos · '+R.grupos.length+' grupos. Haz una copia del archivo de vez en cuando.</div>'
-   +'<div class="row"><button class="b2" data-act="rutDown">⬇️ Descargar mi rutina</button><label class="b2 fl" for="rutInput">⬆️ Importar rutina</label></div>'
-   +'<div class="small">⭐ Hábitos clave: '+(RUT_CLAVE?'<b>'+new Set(H.filter(x=>x.clave).map(x=>x.name)).size+'</b>. Solo ellos cuentan para tu porcentaje y tus rachas; los demás pasos son una lista rápida para marcar.':'ninguno marcado, así que todos los pasos cuentan. Marca con ☆ de 8 a 10 que de verdad importan.')+'</div>'
-   +'<label>Tipo de día<select data-chg="rutdt">'+DT_ALL.map(d=>'<option value="'+d+'"'+(d===dt?' selected':'')+'>'+esc(DTN[d])+'</option>').join('')+'</select></label>';
-  const l=rutStepsFor(dt);
-  BLOCK_ORDER.forEach(b=>{const bl=l.filter(x=>x.block===b);if(!bl.length)return;
-    h+='<div class="ah">'+esc(b)+'</div>'+bl.map(x=>'<div class="rstep"><input value="'+esc(x.name)+'" data-chg="rname" data-id="'+esc(x.id)+'" aria-label="Nombre del paso">'
-      +'<div class="row"><select data-chg="rkind" data-id="'+esc(x.id)+'">'+Object.keys(KIND_N).map(k=>'<option value="'+k+'"'+(k===x.kind?' selected':'')+'>'+KIND_N[k]+'</option>').join('')+'</select>'
-      +'<select data-chg="rblock" data-id="'+esc(x.id)+'">'+BLOCK_ORDER.map(o=>'<option'+(o===x.block?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select>'
-      +'<button class="b3 mini'+(x.clave?' on':'')+'" data-act="rclave" data-id="'+esc(x.id)+'" aria-label="Hábito clave" title="Hábito clave: cuenta para el % y las rachas">'+(x.clave?'⭐':'☆')+'</button><button class="b3 mini" data-act="rmove" data-id="'+esc(x.id)+'" data-dir="-1" aria-label="Subir">↑</button><button class="b3 mini" data-act="rmove" data-id="'+esc(x.id)+'" data-dir="1" aria-label="Bajar">↓</button><button class="b3 mini" data-act="rdel" data-id="'+esc(x.id)+'" aria-label="Borrar">🗑</button></div></div>').join('')});
-  if(!l.length)h+='<div class="small pad">Este tipo de día no tiene pasos todavía.</div>';
-  h+='<details class="pad"><summary><b>➕ Agregar un paso</b></summary><input id="rnName" placeholder="Nombre del paso"><div class="grid2"><label>Tipo<select id="rnKind">'+Object.keys(KIND_N).map(k=>'<option value="'+k+'">'+KIND_N[k]+'</option>').join('')+'</select></label><label>Bloque<select id="rnBlock">'+BLOCK_ORDER.map(o=>'<option>'+esc(o)+'</option>').join('')+'</select></label></div>'
-   +'<div class="grid2"><label>Minutos (si es con tiempo)<input id="rnMin" type="number" min="1" value="5"></label><label>Hora ideal y límite (si es a una hora)<span class="row"><input id="rnIdeal" type="time" value="08:00"><input id="rnLimit" type="time" value="08:15"></span></label></div>'
-   +'<div class="small">Días en que aplica</div><div class="chips sel">'+DT_ALL.map(d=>'<label class="cs"><input type="checkbox" name="rndt" value="'+d+'"'+(d===dt?' checked':'')+'><span>'+esc(DT_SHORT[d])+'</span></label>').join('')+'</div>'
-   +'<button class="b" data-act="radd">Agregar al final del bloque</button></details>';
-  h+='<details class="pad"><summary><b>🌱 Ciclo de crecimiento</b></summary><div class="small">Una actividad por línea, en orden.</div><textarea id="rcic" rows="5">'+esc(R.ciclo.join('\n'))+'</textarea><button class="b2" data-act="rcic">Guardar ciclo</button></details>';
-  return h+'<div class="small">Los cambios de horarios y minutos se hacen en «Horarios y tiempos de tus hábitos». Borrar un paso no borra su historial.</div></details></section>';
-}
-/* Al renombrar un paso, sus grupos lo siguen reconociendo con el nombre nuevo */
-function rutRename(x,nn){const old=x.name;if(!nn||nn===old)return;x.name=nn;GROUPS.forEach(g=>{if(g.block===x.block&&g.names.includes(old)&&!g.names.includes(nn))g.names.push(nn)})}
-function rutMove(id,dir){const x=H.find(h=>h.id===id);if(!x)return;const dt=x.dt[0],same=H.map((h,i)=>({h,i})).filter(o=>o.h.dt.includes(dt)&&o.h.block===x.block),k=same.findIndex(o=>o.h===x),o=same[k+dir];if(!o)return;const i=H.indexOf(x);H[i]=o.h;H[o.i]=x}
-function rutAdd(){const g=id=>document.getElementById(id),n=g('rnName').value.trim();if(!n){toast('Escribe el nombre del paso');return}
-  const dts=Array.from(document.querySelectorAll('[name=rndt]:checked')).map(x=>x.value);if(!dts.length){toast('Elige al menos un tipo de día');return}
-  const kind=g('rnKind').value,block=g('rnBlock').value;
-  dts.forEach(d=>{const o={id:'r'+uid(),name:n,kind,block,dt:[d]};if(kind==='timer')o.min=Math.max(1,+g('rnMin').value||5);if(kind==='time')o.t={[d]:[g('rnIdeal').value||'08:00',g('rnLimit').value||'08:15']};
-    let at=-1;for(let k=H.length-1;k>=0;k--){if(H[k].dt.includes(d)&&H[k].block===block){at=k;break}}
-    if(at<0){const bi=BLOCK_ORDER.indexOf(block);for(let k=H.length-1;k>=0;k--){if(H[k].dt.includes(d)&&BLOCK_ORDER.indexOf(H[k].block)<bi){at=k;break}}}
-    if(at<0)H.unshift(o);else H.splice(at+1,0,o)});
-  ui.rutOpen=true;commit();toast('Paso «'+n+'» agregado ✓')}
-let installEvt=null,pendingRutina=null;
+let installEvt=null;
 const isStandalone=()=>window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;
 function viewMas(){
   const perm=typeof Notification==='undefined'?'no disponible':Notification.permission;
-  let h='';
-  h+='<section class="card"><b>🔔 Permiso de avisos</b><div class="small">Estado: '+perm+'</div><button class="b" data-act="askperm">Activar avisos</button> <button class="b2" data-act="testnotif">Probar aviso</button>'
+  let h='<section class="card"><b>📲 Aplicación</b>'+(isStandalone()?'<div class="badge ok">✓ Estás usando la app instalada</div>':installEvt?'<div class="small">Chrome permite instalarla en tu celular.</div><button class="b" data-act="install">Instalar aplicación</button>':'<div class="small">Para instalarla: menú ⋮ de Chrome → «Instalar aplicación» o «Añadir a pantalla de inicio». Debe estar abierta desde su dirección https://.</div>')+'</section>';
+  h+='<section class="card"><b>🔔 Avisos</b><div class="small">Estado: '+perm+'</div><button class="b" data-act="askperm">Activar avisos</button> <button class="b2" data-act="testnotif">Probar aviso</button>'
    +'<div class="note">Android puede dormir la app cuando está cerrada y los avisos programados pueden llegar tarde. En Ajustes de Android pon Chrome y la app con batería «Sin restricciones».</div></section>';
   h+=calCard()+floatCard();
-  h+='<section class="card"><b>🌙 Aviso del cierre del día</b><div class="small">A esta hora te recuerdo revisar el día y elegir tus 3 de mañana.</div><input type="time" value="'+closeAt()+'" data-chg="closeat"></section>';
-  const gAv=h;h='';
-  h+='<section class="card"><b>💾 Copia de seguridad</b><div class="small">Última copia: '+(db.lastBackup?new Date(db.lastBackup).toLocaleString('es-CO'):'nunca')+(backupDue()?' · <b>toca hacerla</b>':'')+'</div><button class="b" data-act="share">Guardar copia en Google Drive</button><button class="b2" data-act="download">Descargar archivo</button><label class="b2 fl" for="restoreInput">Restaurar copia</label></section>';
-  h+=syncCard();
-  h+=patchCard();
-  h+='<section class="card"><b>Datos</b><div class="small">'+db.items.length+' elementos · '+db.projects.length+' proyectos. Todo se guarda en este celular. Versión 3.</div></section>';
-  const gDat=h;h='';
   h+='<section class="card"><b>👁 Hábitos ocultos</b>'+((db.hidden||[]).length?(db.hidden.map(n=>'<div class="rr"><span>'+esc(n)+'</span><button class="b3 mini" data-act="hshow" data-n="'+esc(n)+'">Mostrar</button></div>').join('')):'<div class="small">No tienes hábitos ocultos.</div>')+'<label>Ocultar un hábito<select id="hidesel"><option value="">Elige…</option>'+[...new Set(H.filter(x=>!x.pend).map(x=>x.name))].filter(n=>!(db.hidden||[]).includes(n)).map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></label><button class="b2" data-act="hhidesel">Ocultar</button></section>';
   h+='<section class="card"><b>💛 Personas importantes</b><div class="small">A quién quieres cuidar y cada cuánto. Te aviso en Hoy si se te pasa.</div>'
    +((db.people||[]).map(p=>'<div class="rr"><span><b>'+esc(p.name)+'</b> · '+esc(p.action||'tiempo juntos')+' cada '+p.every+' días<br><small>'+(personLast(p)?'Última vez: '+ymd(personLast(p)):'Sin registros aún')+'</small></span><button class="b3" data-act="pdel" data-id="'+p.id+'">🗑</button></div>').join('')||'')
    +'<input id="pnm" placeholder="Nombre (ej.: Mamá, Lina, mis hijos)"><input id="pac" placeholder="Qué (ej.: llamada, salida, tiempo de calidad)"><label>Cada cuántos días<input id="pev" type="number" min="1" value="7"></label><button class="b" data-act="padd">Agregar persona</button></section>';
+  h+='<section class="card"><b>💾 Copia de seguridad</b><div class="small">Última copia: '+(db.lastBackup?new Date(db.lastBackup).toLocaleString('es-CO'):'nunca')+(backupDue()?' · <b>toca hacerla</b>':'')+'</div><button class="b" data-act="share">Guardar copia en Google Drive</button><button class="b2" data-act="download">Descargar archivo</button><label class="b2 fl" for="restoreInput">Restaurar copia</label></section>';
+  h+=syncCard();
+  h+=patchCard();
   h+='<section class="card"><b>📦 Límite de tareas por día</b><div class="small">Sin contar tus 3 tareas principales. Si un día lo pasa, la app te ofrece repartirlas.</div><input type="number" min="1" max="30" value="'+dayLimit()+'" data-chg="dlim"></section>';
+  h+='<section class="card"><b>🌙 Aviso del cierre del día</b><div class="small">A esta hora te recuerdo revisar el día y elegir tus 3 de mañana.</div><input type="time" value="'+closeAt()+'" data-chg="closeat"></section>';
   h+='<section class="card"><b>⏱ Horas de trabajo enfocado por día</b><div class="small">Suma del tiempo estimado de tus tareas. Si un día lo supera, te aviso. Burkeman sugiere 3–4 h de foco intenso.</div><input type="number" min="0.5" max="16" step="0.5" value="'+(dayCap()/60)+'" data-chg="dcap"></section>';
-  if((db.rutina||{}).ciclo&&db.rutina.ciclo.length)h+='<section class="card"><b>🌱 Ciclo de actividad de crecimiento</b><div class="small">Avanza un paso por cada lunes a viernes normal (no festivos, no vacaciones, no sábados). Si se desfasó, corrígelo aquí.</div><label>'+(isWD(today())?'Hoy toca':'El próximo día hábil toca')+'<select data-chg="ciclo">'+CICLO.map((c,i)=>'<option value="'+i+'"'+(i===cicloIdx(isWD(today())?today():nextWD(today()))?' selected':'')+'>'+c+'</option>').join('')+'</select></label></section>';
-  h+=rutinaCard();
+  h+='<section class="card"><b>🌱 Ciclo de actividad de crecimiento</b><div class="small">Avanza un paso por cada lunes a viernes normal (no festivos, no vacaciones, no sábados). Si se desfasó, corrígelo aquí.</div><label>'+(isWD(today())?'Hoy toca':'El próximo día hábil toca')+'<select data-chg="ciclo">'+CICLO.map((c,i)=>'<option value="'+i+'"'+(i===cicloIdx(isWD(today())?today():nextWD(today()))?' selected':'')+'>'+c+'</option>').join('')+'</select></label></section>';
+  h+='<section class="card"><b>Ajustes</b><label class="sw"><input type="checkbox" data-chg="set" data-f="cont"'+(db.settings.cont?' checked':'')+'> Dictado continuo (sigue escuchando hasta que toques ■)</label><label class="sw"><input type="checkbox" data-chg="set" data-f="compact"'+(db.settings.compact!==false?' checked':'')+'> 📐 Vista compacta (menos scroll: secciones plegables y tareas en una línea)</label>'+soundHTML()+'<label class="sw"><input type="checkbox" data-chg="set" data-f="groups"'+(db.settings.groups!==false?' checked':'')+'> Agrupar pasos cortos (arreglo personal, salida, gym, alistar el día)</label><label>Tema<select data-chg="theme">'+[['auto','Automático: oscuro de 7:00 p. m. hasta que te levantas'],['light','Siempre claro'],['dark','Siempre oscuro']].map(o=>'<option value="'+o[0]+'"'+((db.settings.theme||'auto')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></section>';
   h+='<section class="card"><details><summary><b>⏱️ Horarios y tiempos de tus hábitos</b></summary><div class="small">Primera hora = ideal; segunda = límite. Hasta el límite cuenta como cumplido (100 %). Después baja 2 % por minuto (naranja) y desde 50 min tarde es 0 % (rojo).</div>';
   H.forEach(x=>{
     if(x.kind==='time')Object.keys(x.t).forEach(dt=>{const p=hp(x,dt);h+='<div class="hs"><span>'+esc(x.name)+' <small>('+DTN[dt].split(' (')[0]+')</small></span><input type="time" value="'+p.ideal+'" data-chg="hset" data-id="'+x.id+'" data-dt="'+dt+'" data-f="ideal"><input type="time" value="'+p.limit+'" data-chg="hset" data-id="'+x.id+'" data-dt="'+dt+'" data-f="limit"></div>'});
@@ -1968,19 +2033,9 @@ function viewMas(){
   h+='</details></section>';
   const y=+today().slice(0,4),hl=Object.entries(coHolidays(y)).concat(Object.entries(coHolidays(y+1))).filter(e=>e[0]>=today()).slice(0,8);
   h+='<section class="card"><details><summary><b>🎉 Próximos festivos</b></summary>'+hl.map(e=>'<div class="rr"><span>'+esc(e[1])+'</span><span>'+ymd(e[0])+' '+e[0].slice(0,4)+'</span></div>').join('')+'</details></section>';
-  const gRut=h;h='';if(ui.rutOpen)OPEN['mas-rutina']=true;
-  h+='<section class="card"><b>📲 Aplicación</b>'+(isStandalone()?'<div class="badge ok">✓ Estás usando la app instalada</div>':installEvt?'<div class="small">Chrome permite instalarla en tu celular.</div><button class="b" data-act="install">Instalar aplicación</button>':'<div class="small">Para instalarla: menú ⋮ de Chrome → «Instalar aplicación» o «Añadir a pantalla de inicio». Debe estar abierta desde su dirección https://.</div>')+'</section>';
-  h+='<section class="card"><b>Ajustes</b><label class="sw"><input type="checkbox" data-chg="set" data-f="cont"'+(db.settings.cont?' checked':'')+'> Dictado continuo (sigue escuchando hasta que toques ■)</label><label class="sw"><input type="checkbox" data-chg="set" data-f="compact"'+(db.settings.compact!==false?' checked':'')+'> 📐 Vista compacta (menos scroll: secciones plegables y tareas en una línea)</label>'+soundHTML()+'<label class="sw"><input type="checkbox" data-chg="set" data-f="groups"'+(db.settings.groups!==false?' checked':'')+'> Agrupar pasos cortos (arreglo personal, salida, gym, alistar el día)</label><label>Tema<select data-chg="theme">'+[['auto','Automático: oscuro de 7:00 p. m. hasta que te levantas'],['light','Siempre claro'],['dark','Siempre oscuro']].map(o=>'<option value="'+o[0]+'"'+((db.settings.theme||'auto')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></section>';
-  const gAp=h;
-  return '<div class="small mhint">Toca un grupo para abrirlo.</div>'
-   +masGrp('avisos','🔔 Avisos','Permiso, Google Calendar, ventana flotante y cierre del día',gAv)
-   +masGrp('datos','💾 Mis datos y copias','Copia de seguridad, Drive y cambios de Claude',gDat)
-   +masGrp('rutina','🌱 Mi rutina','Hábitos, personas, límites, ciclo, horarios y festivos',gRut)
-   +masGrp('apariencia','🎨 Apariencia','Instalar la app, tema, vista compacta, dictado y sonidos',gAp);
+  h+='<section class="card"><b>Datos</b><div class="small">'+db.items.length+' elementos · '+db.projects.length+' proyectos. Todo se guarda en este celular. Versión 3.</div></section>';
+  return h;
 }
-/* Grupos plegables de la pantalla Más: cada tarjeta pasa a ser un bloque dentro de su grupo. Se recuerda cuál dejaste abierto. */
-function masGrp(k,title,hint,body){k='mas-'+k;const op=k in OPEN?!!OPEN[k]:false;
-  return '<details class="card sec mgrp" data-k="'+k+'" id="s-'+k+'"'+(op?' open':'')+'><summary><span class="st">'+title+'<small class="pjm">'+hint+'</small></span><span class="sr"><i class="chev"></i></span></summary><div class="sb">'+body.replace(/<section class="card">/g,'<div class="msub">').replace(/<\/section>/g,'</div>')+'</div></details>'}
 
 /* ---------- Pintado y eventos ---------- */
 /* ---------- Logros y niveles ---------- */
@@ -1988,7 +2043,7 @@ let XP=null,achT=0;
 const LVL_NAMES=['Inicio','Arrancando','En marcha','Constante','Disciplinado','Enfocado','Imparable','Ejemplo','Maestro del hábito','Leyenda'];
 const lvlNeed=n=>250*n*(n-1);
 function xpCalc(){
-  if(XP!=null)return XP;const map={};allHabits().forEach(h=>{(map[h.id]=map[h.id]||[]).push(h)});let xp=db.xpArch||0;
+  if(XP!=null)return XP;const map={};allHabits().forEach(h=>{(map[h.id]=map[h.id]||[]).push(h)});let xp=0;
   Object.keys(db.logs).forEach(d=>{const L=db.logs[d],dt=dtOf(d);Object.keys(L).forEach(id=>{const hs=map[id];if(!hs||!L[id])return;const h=hs.find(x=>x.dt.includes(dt))||hs[0],st=hState(h,d,dt);xp+=st==='ok'?10:st==='late'?4:0})});
   xp+=(db.top3log||[]).filter(x=>x.res==='done').length*30+db.weekly.filter(w=>w.end).length*100+Object.keys(db.gymLog||{}).filter(gymAttended).length*20+Object.values(db.diary||{}).filter(x=>x&&x.mood).length*10;
   return XP=xp;
@@ -2194,6 +2249,13 @@ function showTip(el,x,y){const tp=document.getElementById('ctip');if(!tp)return;
 
 /* ===================== Ronda ABCD ===================== */
 /* ---------- 1A · Grupos de pasos cortos ---------- */
+const GROUPS=[
+ {id:'g_arreglo',name:'Arreglo personal',block:'Mañana',names:['Bañarme — mañana','Cepillarme — mañana','Cambiarme','Aplicarme crema y desodorante','Ponerme mis cosas: reloj y demás']},
+ {id:'g_bien',name:'Bienestar de la mañana',block:'Mañana',names:['Tomar suplementos','Meditación','Activar podcast','Hacer 15 lagartijas']},
+ {id:'g_salida',name:'Salida de la casa',block:'Mañana',names:['Abrirle la puerta a Venus','Organizar el maletín','Sacar la moto','Ir por el carro','Guardar el carro','Organizar y salir']},
+ {id:'g_pregym',name:'Preparación GYM',block:'Gimnasio',names:['Organizar mis cosas','Inicio GYM','Llenar agua']},
+ {id:'g_postgym',name:'Arreglo después del GYM',block:'Gimnasio',names:['Cambiarme — después del GYM','Bañarme — GYM','Cambiarme — después de bañarme','Aplicarme mis cosas y ponerme todo']},
+ {id:'g_alistar',name:'Alistar el día siguiente',block:'Noche',names:['Escoger la ropa del día','Planchar la ropa','Organizar los zapatos','Organizar los maletines','Organizar la ropa del gimnasio']}];
 function grpOf(h){if(db.settings.groups===false||!h||h.custom)return null;return GROUPS.find(g=>g.block===h.block&&g.names.includes(h.name))||null}
 function unitsFor(dt){const U=[];habitsFor(dt).forEach(h=>{const g=grpOf(h),last=U[U.length-1];if(g&&last&&last.g&&last.g.id===g.id)last.members.push(h);else U.push(g?{g,members:[h],block:h.block}:{h,block:h.block})});return U}
 const uRes=u=>u.g?u.members.every(h=>isResolved(h)):isResolved(u.h);
@@ -2226,6 +2288,13 @@ function memberDone(h){
   G.last=now;if(GYM_START_IDS.includes(h.id)){gymEnsure();gymRefreshAtt(today())}if(h.pend)clearPendFor(h);
   try{if(navigator.vibrate)navigator.vibrate(30)}catch(e){}
 }
+
+/* ---------- 3A · Avisos en hábitos clave ---------- */
+const KEYH=[{rx:/^levantarme$/i,off:0,t:'⏰ Hora de levantarte',b:'Buenos días. Registra «Levantarme».'},{rx:/^llegar al gimnasio$/i,off:-15,t:'🏋️ Sal para el gimnasio',b:'Para llegar a las '},{rx:/^llegar al trabajo$/i,off:-10,t:'💼 Sal para el trabajo',b:'Para llegar a las '},{rx:/^dormir$/i,off:0,t:'😴 Hora de dormir',b:'Registra «Dormir» y descansa.'}];
+function keySlots(dt){const out=[];habitsFor(dt).forEach(h=>{const k=KEYH.find(x=>x.rx.test(h.name));if(!k||h.kind!=='time')return;const id=hp(h,dt).ideal,at=Math.max(0,toMin(id)+k.off);
+  out.push({id:'key'+h.id,at:pad(Math.floor(at/60))+':'+pad(at%60),win:25,cond:()=>!logOf(h.id),title:k.t,body:k.off?k.b+fmt12(id)+'.':k.b,url:'./#hoy'})});
+  const c=habitsFor(dt).find(h=>h.block==='Cierre laboral'&&h.from);if(c)out.push({id:'keycierre',at:c.from,win:25,cond:()=>!isResolved(c),title:'📋 Empieza tu cierre laboral',body:'Primer paso: '+hName(c)+'.',url:'./#hoy'});
+  return out}
 
 /* ---------- 5A · Tareas que se repiten ---------- */
 const REP_NAMES={daily:'cada día',weekly:'cada semana',monthly:'cada mes',every:'cada N días'};
@@ -2268,6 +2337,7 @@ const waterGoal=()=>+db.settings.waterGoal||4;
 const waterN=ds=>+((db.water||{})[ds||today()]||0);
 function bottleSVG(on){return '<svg viewBox="0 0 24 40" class="btl'+(on?' on':'')+'" aria-hidden="true"><rect x="8" y="1" width="8" height="5" rx="1.5" class="cap"/><path d="M7 8h10l2 5v23a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V13z" class="body"/>'+(on?'<path d="M5.4 18h13.2v18a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" class="wat"/>':'')+'</svg>'}
 function waterHTML(){const n=waterN(),g=waterGoal();return '<div class="water"><span class="small"><b>💧 Agua</b> '+n+'/'+g+' tarros</span><div class="btls">'+Array.from({length:g},(_,k)=>'<button data-act="water" data-v="'+(k+1)+'" aria-label="Tarro '+(k+1)+'">'+bottleSVG(k<n)+'</button>').join('')+'</div></div>'}
+function waterSlots(){const g=waterGoal();return [['10:00',1],['13:00',2],['16:00',3],['19:00',g]].map(([at,need])=>({id:'w'+at,at,win:60,cond:()=>waterN()<need,build:()=>({title:'💧 Toma agua',body:'Llevas '+waterN()+' de '+g+' tarros. A esta hora deberías ir en '+need+'.',url:'./#hoy'})}))}
 
 /* ---------- 12A · Metas del año ---------- */
 function projPct(p){const t=db.items.filter(i=>i.project===p.id&&i.status!=='dropped'&&i.status!=='someday'&&!i.projectDaily&&(i.type==='Tarea'||i.type==='Evento'));if(!t.length)return null;return Math.round(t.filter(i=>i.status==='done').length*100/t.length)}
@@ -2569,7 +2639,7 @@ const ACT={
  saveedit:d=>{const i=readEditor(d.id,document.querySelector('#modal .ed'));if(i&&i.status==='someday'){toast('💤 Guardada en Algún día')}else if(i&&i.status==='inbox'){confirmItem(i);toast('Organizada como '+i.type+' ✓')}closeModal();commit();altaCheck()},
  closem:()=>closeModal(),
  capClose:()=>closeModal(),
- restoreGo:()=>{const d=pendingRestore;if(!d)return;pendingRestore=null;const rv=pendingRev;pendingRev=null;closeModal();applyRestore(d,rv);celebrate('ok','Copia restaurada ✓',db.items.length+' elementos, '+db.projects.length+' proyectos y '+Object.keys(db.logs).length+' días de registros recuperados.')},
+ restoreGo:()=>{const d=pendingRestore;if(!d)return;pendingRestore=null;const b=blank();db=Object.assign(b,d);db.settings=Object.assign(blank().settings,d.settings||{});migrate();closeModal();commit();celebrate('ok','Copia restaurada ✓',db.items.length+' elementos, '+db.projects.length+' proyectos y '+Object.keys(db.logs).length+' días de registros recuperados.')},
  hhide:d=>{if(!confirm('¿Ocultar «'+d.n+'» de tu rutina? Lo recuperas en ⚙️ → Hábitos ocultos.'))return;db.hidden=db.hidden||[];if(!db.hidden.includes(d.n))db.hidden.push(d.n);commit();toast('Oculto: '+d.n)},
  hhidesel:()=>{const v=document.getElementById('hidesel').value;if(v)ACT.hhide({n:v})},
  hshow:d=>{db.hidden=(db.hidden||[]).filter(x=>x!==d.n);commit();toast('Recuperado: '+d.n)},
@@ -2694,28 +2764,11 @@ const ACT={
  vlater:d=>{const i=db.items.find(x=>x.id===d.id);if(i){const o=i.date;i.date=slotDate(8,10);fcount('moved');commit();toast('Pasó al '+ymd(i.date)+' ✓',{undo:()=>{i.date=o;commit()}})}},
  pview:()=>patchView(),papply:()=>patchApply(),pundo:()=>patchUndo(),pcancel:()=>{ui.patch=null;paint()},
  share:()=>shareBackup(),download:()=>downloadBackup(),
- rutDown:()=>downloadRutina(),
- goRutina:()=>{ui.rutOpen=true;ui.tab='mas';paint();const e=document.getElementById('rutdet');if(e)e.scrollIntoView()},
- rmove:d=>{rutMove(d.id,+d.dir);ui.rutOpen=true;commit()},
- rdel:d=>{const x=H.find(h=>h.id===d.id);if(!x||!confirm('¿Borrar el paso «'+x.name+'» de tu rutina ('+DT_SHORT[x.dt[0]]+')? Su historial se conserva.'))return;H.splice(H.indexOf(x),1);ui.rutOpen=true;commit();toast('Paso borrado')},
- radd:()=>rutAdd(),
- rclave:d=>{const x=H.find(h=>h.id===d.id);if(!x)return;const v=!x.clave;H.filter(h=>h.name===x.name).forEach(h=>{if(v)h.clave=true;else delete h.clave});RUT_CLAVE=H.some(h=>h.clave);ui.rutOpen=true;commit();toast(v?'⭐ «'+x.name+'» es hábito clave (en todos los días donde aparece)':'«'+x.name+'» pasa a la lista rápida')},
- rcic:()=>{db.rutina.ciclo=document.getElementById('rcic').value.split('\n').map(x=>x.trim()).filter(Boolean);CICLO=db.rutina.ciclo.length?db.rutina.ciclo:CICLO_VACIO;ui.rutOpen=true;commit();toast('Ciclo guardado ✓')},
- rutImpGo:()=>{const R=pendingRutina;if(!R)return;pendingRutina=null;db.rutina=R;loadRutina();closeModal();ui.rutOpen=true;commit();toast('Rutina importada: '+R.pasos.length+' pasos ✓')},
  sysave:()=>{const u=(document.getElementById('syurl').value||'').trim(),t=(document.getElementById('sytk').value||'').trim();
    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)){toast('El link debe empezar por https://script.google.com/ y terminar en /exec');return}
    if(t.length<16){toast('La clave parece incompleta');return}
-   const c=syncCfg();const nuevo=c.url!==u||c.token!==t;c.url=u;c.token=t;c.err='';if(nuevo){c.rev=0;c.conf=null;c.chk=0}syncSave(c);syncDisp();
-   toast('Conectando con Drive…');driveCheck().then(j=>{const k=syncCfg();if(!j){toast('No pude conectar. Revisa el link o la conexión.');return}
-     if(!j.ok&&!oldScript(j)){toast('⚠️ '+(j.error||'error'));return}
-     if(dbEmpty()&&oldScript(j)){toast('⚠️ Para traer tus datos falta publicar la versión nueva del script en Drive.');return}
-     if(k.conf||dbEmpty())return;
-     return syncNow(true)}).then(()=>{if(ui.tab==='mas')paint()})},
+   const c=syncCfg();c.url=u;c.token=t;c.err='';syncSave(c);syncNow(true).then(()=>{if(ui.tab==='mas')paint()})},
  synow:()=>syncNow(true).then(()=>{if(ui.tab==='mas')paint()}),
- drdown:()=>{closeModal();driveDown(false)},
- drkeep:()=>{closeModal();if(!confirm('Lo que hay en Drive se reemplaza por lo de este celular. La copia anterior queda guardada en Drive 7 días. ¿Seguir?'))return;const k=syncCfg();k.conf=null;syncSave(k);syncNow(true,true)},
- arback:d=>archBack(d.m),
- gosync:()=>{OPEN['mas-datos']=true;saveOpen();ui.tab='mas';paint();setTimeout(()=>{const e=document.getElementById('syurl');if(e){e.scrollIntoView({block:'center'});e.focus()}},50)},
  install:async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;paint()},
  outing:()=>{db.outing=today();commit()},
  gadd:d=>{const k=d.day?+d.day:gymDayFor(),el=document.getElementById(d.day?'gnd_'+k:'gn_'+d.comp),t=el&&el.value.trim();if(!t)return;
@@ -2735,10 +2788,6 @@ function logTime(h,t){
   else celebrate(sc>0?'late':'bad',sc>0?'Fuera de tiempo':'No cumplido',msg+sleepTxt,{h});
 }
 const CHG={
- rutdt:el=>{ui.rutDt=el.value;ui.rutOpen=true;paint()},
- rname:el=>{const x=H.find(h=>h.id===el.dataset.id),v=el.value.trim();if(!x)return;if(!v){el.value=x.name;return}rutRename(x,v);ui.rutOpen=true;commit()},
- rkind:el=>{const x=H.find(h=>h.id===el.dataset.id);if(!x)return;x.kind=el.value;if(x.kind==='timer'&&!x.min)x.min=5;if(x.kind==='time'&&!(x.t&&x.t[x.dt[0]])){x.t=x.t||{};x.dt.forEach(d=>{x.t[d]=x.t[d]||['08:00','08:15']})}ui.rutOpen=true;commit()},
- rblock:el=>{const x=H.find(h=>h.id===el.dataset.id);if(!x)return;H.splice(H.indexOf(x),1);x.block=el.value;const d=x.dt[0];let at=-1;for(let k=H.length-1;k>=0;k--){if(H[k].dt.includes(d)&&H[k].block===x.block){at=k;break}}if(at<0)H.push(x);else H.splice(at+1,0,x);ui.rutOpen=true;commit()},
  htime:el=>{if(!el.value)return;logTime(findH(el.dataset.id),el.value)},
  wnote:el=>{const w=weeklyRec();if(w){w[el.dataset.f]=el.value;persist()}},
  set:el=>{db.settings[el.dataset.f]=el.checked;commit();if(el.dataset.f==='sound'&&el.checked)sfx('ok')},
@@ -2784,19 +2833,17 @@ function tick(){
   if(tk%10===0){
     if(lastDay!==today()){lastDay=today();CYC={};ensureDaily();paint()}
     const m=nowMin();if(ui.tab==='hoy'&&m!==lastMin&&!document.querySelector('#view input:focus,#view textarea:focus,#view select:focus')){const gate=['09:00','11:45','17:00'].some(x=>toMin(x)===m);if(gate)paint()}lastMin=m;
-    checkOvertime();runSchedule();if(tk%300===0)calSync(false);if(tk===10||tk%600===0)driveTick();
+    checkOvertime();runSchedule();if(tk%300===0)calSync(false);
   }
 }
 function migrate(){
-  loadRutina();
   db.vacations=db.vacations||{};db.pend=db.pend||{};db.top3log=db.top3log||[];
-  db.vacSeed=1;
+  if(!db.vacSeed){let c='2026-11-03';while(c<='2026-11-10'){db.vacations[c]=true;c=addDays(c,1)}db.vacSeed=1}
   if(!db.custToTask){(db.custom||[]).filter(c=>!c.dts).forEach(c=>{const s=analyze(c.name);db.items.unshift({id:uid(),text:c.name,src:'hábito',created:Date.now(),status:'inbox',sug:s,type:'Tarea',areas:s.areas.slice(),priority:s.priority,prioManual:false,date:'',time:'',project:s.project,sec:0,tStart:0})});db.custom=(db.custom||[]).filter(c=>c.dts);db.custToTask=1}
   if(!db.parejaV){db.parejaV=1;db.people=db.people||[];if(!db.people.some(p=>/pareja|novia|esposa/i.test(p.name+' '+(p.action||''))))db.people.push({id:'p'+uid(),name:'Mi pareja',action:'salida',every:15,created:db.outing||today()});if(db.outing){const p=db.people.find(x=>x.name==='Mi pareja');if(p){db.peopleLog=db.peopleLog||{};db.peopleLog[p.id]=[db.outing]}}}
   AH=null;CYC={};ensureCicloAnchor();top3Migrate();gymInit();
 }
 function init(){
-  if(needsRutina()){showRutinaSetup();return}
   migrate();lastDay=today();ensureDaily();persist();setTimeout(checkAch,1500);setTimeout(()=>calSync(false),4000);
   document.addEventListener('click',e=>{
     if(e.target.closest('#fx')){const wb=e.target.closest('[data-why]');if(wb){setWhy(wb.dataset.why);return}closeFx();return}
@@ -2815,7 +2862,6 @@ function init(){
     if(e.target.id==='t3q'){const q=norm(e.target.value);document.querySelectorAll('#top3pick label').forEach(l=>{l.style.display=norm(l.textContent).includes(q)?'':'none'});document.querySelectorAll('#top3pick details').forEach(x=>{if(q)x.open=Array.from(x.querySelectorAll('label')).some(l=>l.style.display!=='none')})}
   });
   document.getElementById('restoreInput').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)restoreFile(f);setTimeout(()=>{e.target.value=''},500)});
-  document.getElementById('rutInput').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)readRutinaFile(f,(err,R)=>{if(err){openModal('<b>❌ No se pudo importar la rutina</b><div class="small">Motivo: '+esc(err.message)+'.</div><button class="b2" data-act="closem">Cerrar</button>');return}pendingRutina=R;openModal('<b>⬆️ Importar rutina</b><div class="small">Archivo: '+esc(f.name)+'</div><div class="kts">'+tile('Pasos',R.pasos.length,'')+tile('Grupos',R.grupos.length,'')+tile('Ciclo',R.ciclo.length,'actividades')+'</div><div class="note">Reemplaza tu rutina actual. Tus registros no se tocan.</div><div class="row"><button class="b ok" data-act="rutImpGo">Sí, importar</button><button class="b2" data-act="closem">Cancelar</button></div>')});setTimeout(()=>{e.target.value=''},500)});
   document.getElementById('navmic').addEventListener('click',()=>{if(document.getElementById('capt')){startVoice();return}openCapture(true)});
   document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.addEventListener('click',()=>{ui.tab=b.dataset.tab==='org'?(ui.lastOrg||'capturas'):b.dataset.tab;ui.prMode=false;paint();window.scrollTo(0,0)}));
   document.getElementById('srch').addEventListener('click',()=>ACT.search());
