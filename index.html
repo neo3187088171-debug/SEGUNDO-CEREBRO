@@ -2841,6 +2841,7 @@ function migrate(){
   if(!db.vacSeed){let c='2026-11-03';while(c<='2026-11-10'){db.vacations[c]=true;c=addDays(c,1)}db.vacSeed=1}
   if(!db.custToTask){(db.custom||[]).filter(c=>!c.dts).forEach(c=>{const s=analyze(c.name);db.items.unshift({id:uid(),text:c.name,src:'hábito',created:Date.now(),status:'inbox',sug:s,type:'Tarea',areas:s.areas.slice(),priority:s.priority,prioManual:false,date:'',time:'',project:s.project,sec:0,tStart:0})});db.custom=(db.custom||[]).filter(c=>c.dts);db.custToTask=1}
   if(!db.parejaV){db.parejaV=1;db.people=db.people||[];if(!db.people.some(p=>/pareja|novia|esposa/i.test(p.name+' '+(p.action||''))))db.people.push({id:'p'+uid(),name:'Mi pareja',action:'salida',every:15,created:db.outing||today()});if(db.outing){const p=db.people.find(x=>x.name==='Mi pareja');if(p){db.peopleLog=db.peopleLog||{};db.peopleLog[p.id]=[db.outing]}}}
+  if(!db.iberoSeed){db.iberoSeed=1;db.custom=db.custom||[];if(!db.custom.some(c=>c.name==='Estudiar plan Ibero (30-45 min)'))db.custom.push({id:'c'+uid(),name:'Estudiar plan Ibero (30-45 min)',kind:'timer',min:30,ideal:'',limit:'',dts:['wd'],after:'Cambiarme cómodo',block:'Noche'})}
   AH=null;CYC={};ensureCicloAnchor();top3Migrate();gymInit();
 }
 function init(){
