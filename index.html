@@ -1066,6 +1066,8 @@ function slots(){
   out.push({id:'sleep45',at:'22:45',win:40,cond:()=>{const s=habitsFor(dt).find(x=>/^dormir$/i.test(x.name));return s&&!logOf(s.id)},build:()=>{const m=habitsFor(dt).filter(x=>x.block==='Noche'&&!/^dormir$/i.test(x.name)&&!isResolved(x));return {title:'😴 En 30 minutos a dormir',body:m.length?'Te faltan: '+m.map(x=>x.name).join(', '):'Ya terminaste tu noche. ¡A descansar!',url:'./#hoy'}}});
   {const dh=habitsFor(dt).find(y=>/diary$/.test(y.id));if(dh)out.push({id:'close',at:closeAt(),win:90,cond:()=>!isResolved(dh),build:()=>{const t=(db.top3v2||[]).length;return {title:'🌙 Cierre del día',body:'Revisa lo que hiciste, mueve lo pendiente y elige tus 3 de mañana'+(t?' (ya tienes '+t+')':'')+'. 5 minutos.',url:'./#hoy'}}})}
   if(fromStr(d).getDay()===5&&!(db.vacations||{})[addDays(d,2)])out.push({id:'wkfri',at:'17:30',win:120,title:'🗓️ El domingo toca tu revisión semanal',body:'Hoy anota todo lo que tengas en la cabeza para llegar con la bandeja lista.',url:'./#hoy'});
+  /* Aviso nocturno: organizar el día de mañana (domingo a jueves, 9:00 p. m.) */
+  if(fromStr(d).getDay()<=4)out.push({id:'org21',at:'21:00',win:90,build:()=>{const n=tasks().filter(i=>i.date===tm).length;return {title:'🗓️ Organiza tu día de mañana',body:'Elige tus 3 tareas principales y deja lista tu ropa y tus cosas. Mañana tienes '+n+(n===1?' tarea':' tareas')+'. 5 minutos y mañana arrancas tranquilo.',url:'./#hoy'}}});
   out.push({id:'bk',at:'12:00',win:600,cond:backupDue,title:'💾 Copia de seguridad',body:'Han pasado 2 días. Guárdala en Google Drive con un toque.',url:'./#mas'});
   return out;
 }
@@ -1105,6 +1107,7 @@ function calAlerts(){
       add('pm12'+dd,atTs(dd,720),'📊 Revisa cómo vas','Mira tu plan y lo que falta del día.');
       add('pm4'+dd,atTs(dd,960),'⏳ Lo que falta de hoy','Revisa tus pendientes.');
       add('close'+dd,atTs(dd,toMin(closeAt())),'🌙 Cierre del día','Revisa el día y elige tus 3 de mañana. 5 minutos.');
+      if(dow<=4)add('org21'+dd,atTs(dd,1260),'🗓️ Organiza tu día de mañana','Elige tus 3 tareas principales y deja lista tu ropa y tus cosas. 5 minutos.');
       add('sl'+dd,atTs(dd,1365),'😴 En 30 minutos a dormir','Termina tu noche.');
       if(dow===0)['10:30','14:00','17:00','21:00'].forEach(t=>add('wk'+t+dd,atTs(dd,toMin(t)),'🗓️ Revisión semanal','Hábitos, tareas, proyectos y finanzas. Máximo 1 hora.'));
       if(dow===5)add('wkfri'+dd,atTs(dd,1050),'🗓️ El domingo toca tu revisión semanal','Anota hoy lo que tengas en la cabeza.');
