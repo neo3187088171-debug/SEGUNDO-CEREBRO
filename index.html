@@ -2841,6 +2841,7 @@ function migrate(){
   if(!db.vacSeed){let c='2026-11-03';while(c<='2026-11-10'){db.vacations[c]=true;c=addDays(c,1)}db.vacSeed=1}
   if(!db.custToTask){(db.custom||[]).filter(c=>!c.dts).forEach(c=>{const s=analyze(c.name);db.items.unshift({id:uid(),text:c.name,src:'hábito',created:Date.now(),status:'inbox',sug:s,type:'Tarea',areas:s.areas.slice(),priority:s.priority,prioManual:false,date:'',time:'',project:s.project,sec:0,tStart:0})});db.custom=(db.custom||[]).filter(c=>c.dts);db.custToTask=1}
   if(!db.parejaV){db.parejaV=1;db.people=db.people||[];if(!db.people.some(p=>/pareja|novia|esposa/i.test(p.name+' '+(p.action||''))))db.people.push({id:'p'+uid(),name:'Mi pareja',action:'salida',every:15,created:db.outing||today()});if(db.outing){const p=db.people.find(x=>x.name==='Mi pareja');if(p){db.peopleLog=db.peopleLog||{};db.peopleLog[p.id]=[db.outing]}}}
+  if(!db.uniSeed){db.uniSeed=1;db.projects=db.projects||[];db.goals=db.goals||[];let pj=db.projects.find(x=>x.name==='Universidad');if(!pj){pj={id:uid(),name:'Universidad',areas:['Personal'],dailyAction:'',dueDate:'2027-12-31',money:6000000};db.projects.push(pj)}if(!db.goals.some(g=>g.name==='Universidad'))db.goals.push({id:'gl'+uid(),name:'Universidad',projects:[pj.id],habits:[]})}
   AH=null;CYC={};ensureCicloAnchor();top3Migrate();gymInit();
 }
 function init(){
