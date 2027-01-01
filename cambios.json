@@ -1,52 +1,63 @@
 {
- "id": "2026-11-22-sin-fecha",
- "titulo": "Tareas sin fecha (22 nov)",
- "ops": [
+ "id": "2027-01-vencimientos",
+ "titulo": "Recordatorios de vencimientos 2027",
+ "ops": [],
+ "items": [
   {
-   "id": "mvi0eij4mtqgd",
-   "if": "active",
-   "set": {
-    "status": "done"
-   }
+   "id": "venc27-tecno-lor",
+   "text": "Tecnomecánica moto LOR63F vence 25-abr-2027 (faltan 15 días)",
+   "date": "2027-04-10",
+   "areas": [
+    "Personal"
+   ]
   },
   {
-   "id": "mvlbfmpk0kmb7",
-   "if": "active",
-   "set": {
-    "status": "done"
-   }
+   "id": "venc27-soat-lor",
+   "text": "SOAT moto LOR63F vence 10-may-2027 (faltan 15 días)",
+   "date": "2027-04-25",
+   "areas": [
+    "Personal"
+   ]
   },
   {
-   "id": "mvi5qrc5q1m38",
-   "if": "active",
-   "set": {
-    "date": "2026-12-10",
-    "time": ""
-   }
+   "id": "venc27-soat-skx",
+   "text": "⚠️ Sin confirmar: SOAT moto SKX23D vence 29-abr-2027 (faltan 15 días)",
+   "date": "2027-04-14",
+   "areas": [
+    "Personal"
+   ]
   },
   {
-   "id": "mvmjrqbcwn6bi",
-   "if": "active",
-   "set": {
-    "date": "2026-12-11",
-    "time": ""
-   }
+   "id": "venc27-tecno-skx",
+   "text": "⚠️ Sin confirmar: tecnomecánica moto SKX23D vence 29-abr-2027 (faltan 15 días)",
+   "date": "2027-04-14",
+   "areas": [
+    "Personal"
+   ]
   },
   {
-   "id": "mvl6ua5ilc5pz",
-   "if": "active",
-   "set": {
-    "date": "2026-12-14",
-    "time": ""
-   }
+   "id": "venc27-imp-tiida",
+   "text": "⚠️ Sin confirmar: impuesto Tiida MHO343 vence 29-may-2027 (faltan 15 días)",
+   "date": "2027-05-14",
+   "areas": [
+    "Personal"
+   ]
   },
   {
-   "id": "mvl6sapfosc3n",
-   "if": "active",
-   "set": {
-    "date": "2026-12-15",
-    "time": ""
-   }
+   "id": "venc27-soat-tiida",
+   "text": "⚠️ Sin confirmar: SOAT Tiida MHO343 vence 9-sep-2027 (faltan 15 días)",
+   "date": "2027-08-25",
+   "areas": [
+    "Personal"
+   ]
+  },
+  {
+   "id": "venc27-tecno-tiida",
+   "text": "⚠️ Sin confirmar: tecnomecánica Tiida MHO343 vence 24-oct-2027 (faltan 15 días)",
+   "date": "2027-10-09",
+   "areas": [
+    "Personal"
+   ]
   }
  ]
 }
