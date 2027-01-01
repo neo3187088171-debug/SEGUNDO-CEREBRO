@@ -773,10 +773,13 @@ function setCicloToday(idx){const t=today();db.cicloAnchor={date:isWD(t)?t:(next
 /* ---------- Hábitos: consulta y estado ---------- */
 /* Hábitos propios: cada uno se ubica «después de» un hábito de la rutina, en los tipos de día elegidos */
 const DT_ALL=['wd','satW','satF','sun'],DT_SHORT={wd:'L-V',satW:'Sáb. con trabajo',satF:'Sáb. libre',sun:'Dom./festivos/vac.'};
+/* ---------- 14 hábitos esenciales 2027 (db.ess27; la rutina detallada H y los registros 2026 no se tocan) ---------- */
+const ESS27=[['levantar','Levantarme a tiempo','Mañana'],['gym','Gym todos los días','Mañana'],['workearly','Llegar temprano al trabajo','Mañana'],['ocup','Ocupación diaria','Trabajo'],['top3','3 tareas principales','Trabajo'],['depura','Depurar capturas y atrasadas','Trabajo'],['medit','Meditación','Mañana'],['supl','Suplementos','Mañana'],['estudiar','Estudiar','Noche'],['gastos','Anotar mis gastos','Noche'],['familia','Tiempo en familia','Noche'],['ropa','Alistar ropa y maletín','Noche'],['diary','Cierre del día','Noche'],['cama','Acostarme antes de 11:30','Noche']];
+function ess27List(){return ESS27.map(x=>({id:'e27_'+x[0],name:x[1],kind:'check',block:'Personalizados',dt:DT_ALL,night:x[2]==='Noche'}))}
 let AH=null;
 function customInst(c,d){const kind=c.kind||(c.min>0?'timer':'check'),o={id:c.id,name:c.name,kind,min:+c.min||0,block:c.block||'Personalizados',dt:[d],custom:true};if(kind==='time')o.t={[d]:[c.ideal||'08:00',c.limit||'08:15']};if(c.block==='Noche'&&(d==='wd'||d==='sun'))o.night=true;return o}
 function allHabits(){
-  if(AH)return AH;const list=H.slice();
+  if(AH)return AH;if(db.ess27)return AH=ess27List();const list=H.slice();
   (db.custom||[]).forEach(c=>{(c.dts&&c.dts.length?c.dts:DT_ALL).forEach(d=>{const o=customInst(c,d);
     let i=-1;if(c.after){for(let k=list.length-1;k>=0;k--){if(list[k].dt.includes(d)&&list[k].name===c.after){i=k;break}}}
     if(i<0&&c.block){for(let k=list.length-1;k>=0;k--){if(list[k].dt.includes(d)&&list[k].block===c.block){i=k;break}}}
@@ -2013,6 +2016,7 @@ function viewMas(){
   h+='<section class="card"><b>🔔 Avisos</b><div class="small">Estado: '+perm+'</div><button class="b" data-act="askperm">Activar avisos</button> <button class="b2" data-act="testnotif">Probar aviso</button>'
    +'<div class="note">Android puede dormir la app cuando está cerrada y los avisos programados pueden llegar tarde. En Ajustes de Android pon Chrome y la app con batería «Sin restricciones».</div></section>';
   h+=calCard()+floatCard();
+  h+='<section class="card"><b>✅ Hábitos esenciales 2027</b><div class="small">'+(db.ess27?'Activo: ves solo tus 14 esenciales.':'Desactivado: ves la rutina detallada.')+' El historial de 2026 se conserva.</div><button class="b2" data-act="ess27">'+(db.ess27?'Volver a la rutina detallada':'Usar los 14 esenciales')+'</button></section>';
   h+='<section class="card"><b>👁 Hábitos ocultos</b>'+((db.hidden||[]).length?(db.hidden.map(n=>'<div class="rr"><span>'+esc(n)+'</span><button class="b3 mini" data-act="hshow" data-n="'+esc(n)+'">Mostrar</button></div>').join('')):'<div class="small">No tienes hábitos ocultos.</div>')+'<label>Ocultar un hábito<select id="hidesel"><option value="">Elige…</option>'+[...new Set(H.filter(x=>!x.pend).map(x=>x.name))].filter(n=>!(db.hidden||[]).includes(n)).map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></label><button class="b2" data-act="hhidesel">Ocultar</button></section>';
   h+='<section class="card"><b>💛 Personas importantes</b><div class="small">A quién quieres cuidar y cada cuánto. Te aviso en Hoy si se te pasa.</div>'
    +((db.people||[]).map(p=>'<div class="rr"><span><b>'+esc(p.name)+'</b> · '+esc(p.action||'tiempo juntos')+' cada '+p.every+' días<br><small>'+(personLast(p)?'Última vez: '+ymd(personLast(p)):'Sin registros aún')+'</small></span><button class="b3" data-act="pdel" data-id="'+p.id+'">🗑</button></div>').join('')||'')
@@ -2642,6 +2646,7 @@ const ACT={
  restoreGo:()=>{const d=pendingRestore;if(!d)return;pendingRestore=null;const b=blank();db=Object.assign(b,d);db.settings=Object.assign(blank().settings,d.settings||{});migrate();closeModal();commit();celebrate('ok','Copia restaurada ✓',db.items.length+' elementos, '+db.projects.length+' proyectos y '+Object.keys(db.logs).length+' días de registros recuperados.')},
  hhide:d=>{if(!confirm('¿Ocultar «'+d.n+'» de tu rutina? Lo recuperas en ⚙️ → Hábitos ocultos.'))return;db.hidden=db.hidden||[];if(!db.hidden.includes(d.n))db.hidden.push(d.n);commit();toast('Oculto: '+d.n)},
  hhidesel:()=>{const v=document.getElementById('hidesel').value;if(v)ACT.hhide({n:v})},
+ ess27:()=>{db.ess27=!db.ess27;AH=null;commit();toast(db.ess27?'14 esenciales activos':'Rutina detallada')},
  hshow:d=>{db.hidden=(db.hidden||[]).filter(x=>x!==d.n);commit();toast('Recuperado: '+d.n)},
  prange:d=>{ui.prange=+d.v;paint()},
  sugUse:()=>{const sg=suggestTop3(ui.sugSkip||[]).slice(0,freeTop3());db.top3v2=db.top3v2||[];sg.forEach(x=>db.top3v2.push({ref:x.i.id,kind:'item',show:today(),added:today()}));ui.sugSkip=[];commit();toast('Tus tareas principales quedaron listas ✓')},
@@ -2842,6 +2847,7 @@ function migrate(){
   if(!db.custToTask){(db.custom||[]).filter(c=>!c.dts).forEach(c=>{const s=analyze(c.name);db.items.unshift({id:uid(),text:c.name,src:'hábito',created:Date.now(),status:'inbox',sug:s,type:'Tarea',areas:s.areas.slice(),priority:s.priority,prioManual:false,date:'',time:'',project:s.project,sec:0,tStart:0})});db.custom=(db.custom||[]).filter(c=>c.dts);db.custToTask=1}
   if(!db.parejaV){db.parejaV=1;db.people=db.people||[];if(!db.people.some(p=>/pareja|novia|esposa/i.test(p.name+' '+(p.action||''))))db.people.push({id:'p'+uid(),name:'Mi pareja',action:'salida',every:15,created:db.outing||today()});if(db.outing){const p=db.people.find(x=>x.name==='Mi pareja');if(p){db.peopleLog=db.peopleLog||{};db.peopleLog[p.id]=[db.outing]}}}
   if(!db.iberoSeed){db.iberoSeed=1;db.custom=db.custom||[];if(!db.custom.some(c=>c.name==='Estudiar plan Ibero (30-45 min)'))db.custom.push({id:'c'+uid(),name:'Estudiar plan Ibero (30-45 min)',kind:'timer',min:30,ideal:'',limit:'',dts:['wd'],after:'Cambiarme cómodo',block:'Noche'})}
+  if(!db.ess27Seed){db.ess27Seed=1;db.ess27=true}
   AH=null;CYC={};ensureCicloAnchor();top3Migrate();gymInit();
 }
 function init(){
