@@ -330,6 +330,7 @@ function syncNow(show){
    Trae ./cambios.json, muestra una vista previa y lo fusiona por id sin pisar lo que ya cambiaste. */
 const PATCH_KEY='sc_prepatch';
 function patchPlan(p){const r={ok:0,skip:0,done:0,dropped:0,date:0,org:0,proj:0};
+  (p.items||[]).forEach(q=>{if(!db.items.some(x=>x.id===q.id)){r.ok++;r.date++}});
   (p.ops||[]).forEach(o=>{const i=db.items.find(x=>x.id===o.id);
     if(!i||(o.if&&i.status!==o.if)){r.skip++;return}
     r.ok++;const s=o.set||{};
@@ -353,6 +354,7 @@ function patchApply(){
   try{localStorage.setItem(PATCH_KEY,JSON.stringify(db))}catch(e){toast('⚠️ No pude guardar la copia previa, no apliqué nada');return}
   let n=0;
   (p.projects||[]).forEach(q=>{if(!db.projects.some(x=>x.id===q.id))db.projects.push(q)});
+  (p.items||[]).forEach(q=>{if(!db.items.some(x=>x.id===q.id)){db.items.push(Object.assign({created:Date.now(),status:'active',type:'Tarea',areas:['Personal'],priority:'Normal',prioManual:true,time:'',sec:0,tStart:0,confirmedAt:Date.now()},q));n++}});
   (p.ops||[]).forEach(o=>{const i=db.items.find(x=>x.id===o.id);if(!i||(o.if&&i.status!==o.if))return;
     const s=o.set||{};Object.keys(s).forEach(k=>{i[k]=s[k]});
     if(s.status==='done'&&!i.doneAt)i.doneAt=Date.now();
